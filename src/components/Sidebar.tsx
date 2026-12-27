@@ -295,7 +295,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'monthly-invoice-module',
-      label: 'Monthly Invoice',
+      label: 'Invoice & Billing',
       icon: Receipt,
       badge: 'QAR',
       subCategories: [

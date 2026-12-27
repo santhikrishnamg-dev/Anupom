@@ -1366,8 +1366,8 @@ export const DashboardView: React.FC<{
             },
             invoicesTarget && {
               id: 'monthly-invoices',
-              title: 'Invoice Module',
-              subtitle: 'Billing, Tracker & Overdue',
+              title: 'Invoice & Billing',
+              subtitle: 'Invoices, Tracker & Overdue',
               tab: invoicesTarget,
               icon: FileText,
               gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)',

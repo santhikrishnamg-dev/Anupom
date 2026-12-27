@@ -301,7 +301,7 @@ export const SYSTEM_MODULES: SystemModulePermission[] = [
   },
   {
     id: 'monthly-invoices',
-    label: 'Monthly Invoice',
+    label: 'Invoice & Billing',
     category: 'Finance & Accounts',
     description: 'Generate client billing invoices from approved timesheets, AR posting, credit notes & margin dashboard',
     subModules: [
