@@ -212,6 +212,20 @@ export function generateIndividualPayslipHTML(
   const totalDeductionsHtmlVal = computeAllPayrollDeductions(adj);
 
   const maxRows = Math.max(earningsList.length, deductionsList.length, 7);
+  const escHtml = (v: unknown) =>
+    String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const clientSiteRows = isHourly ? (adj.hourlyClientSiteBreakdown || []) : [];
+  const totalHourlySum =
+    adj.hourlyTotalHours ??
+    ((adj.hourlyNormalHours || 0) +
+      (adj.hourlyNormalOtHours || 0) +
+      (adj.hourlyNightOtHours || 0) +
+      (adj.hourlyFridayOtHours || 0) +
+      (adj.hourlyHolidayOtHours || 0));
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -524,27 +538,86 @@ export function generateIndividualPayslipHTML(
     <table class="matrix-table">
       <thead>
         <tr>
+          ${isHourly ? `
+          <th>Days Worked</th>
+          <th>Normal Hrs</th>
+          <th>Normal OT</th>
+          <th>Night OT</th>
+          <th>Friday OT</th>
+          <th>Holiday OT</th>
+          <th>Total Hours</th>` : `
           <th>Total Days</th>
           <th>Days Present</th>
           <th>Absent</th>
           <th>Normal OT</th>
           <th>Bonus Hours</th>
           <th>Holiday OT</th>
-          <th>Incentive OT</th>
+          <th>Incentive OT</th>`}
         </tr>
       </thead>
       <tbody>
         <tr>
+          ${isHourly ? `
+          <td>${attendanceDays}</td>
+          <td>${(adj.hourlyNormalHours || 0).toFixed(2)}</td>
+          <td>${(adj.hourlyNormalOtHours || 0).toFixed(2)}</td>
+          <td>${(adj.hourlyNightOtHours || 0).toFixed(2)}</td>
+          <td>${(adj.hourlyFridayOtHours || 0).toFixed(2)}</td>
+          <td>${(adj.hourlyHolidayOtHours || 0).toFixed(2)}</td>
+          <td><strong>${totalHourlySum.toFixed(2)}</strong></td>` : `
           <td>${totalCalDays}</td>
           <td>${attendanceDays}</td>
           <td>${unpaidDays}</td>
           <td>${normalOtHrs}</td>
           <td>${bonusHours}</td>
           <td>${holidayOtHours}</td>
-          <td>${incentiveOtHours}</td>
+          <td>${incentiveOtHours}</td>`}
         </tr>
       </tbody>
     </table>
+
+    ${isHourly && clientSiteRows.length > 0 ? `
+    <!-- Client / Site Working Hours Breakdown -->
+    <div style="font-weight: bold; font-size: 9.5px; margin: 2px 0 2px 1px;">Working Hours by Client / Site${clientSiteRows.length > 1 ? ` (${clientSiteRows.length} assignments)` : ''} :</div>
+    <table class="matrix-table" style="font-size: 9.5px;">
+      <thead>
+        <tr>
+          <th style="text-align: left; padding-left: 4px;">Client / Project</th>
+          <th style="text-align: left; padding-left: 4px;">Site / Location</th>
+          <th>Days</th>
+          <th style="text-align: right; padding-right: 4px;">Normal</th>
+          <th style="text-align: right; padding-right: 4px;">Norm OT</th>
+          <th style="text-align: right; padding-right: 4px;">Spec OT</th>
+          <th style="text-align: right; padding-right: 4px;">Total Hrs</th>
+          <th style="text-align: right; padding-right: 4px;">Amount (QAR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${clientSiteRows.map(row => {
+          const specOt = (row.nightOtHours || 0) + (row.fridayOtHours || 0) + (row.holidayOtHours || 0);
+          return `
+        <tr>
+          <td style="text-align: left; padding-left: 4px;">${escHtml(row.clientName)}</td>
+          <td style="text-align: left; padding-left: 4px;">${escHtml(row.siteName || '-')}</td>
+          <td>${row.workedDays}</td>
+          <td style="text-align: right; padding-right: 4px;">${(row.normalHours || 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px;">${(row.normalOtHours || 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px;">${specOt.toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px;"><strong>${(row.totalHours || 0).toFixed(2)}</strong></td>
+          <td style="text-align: right; padding-right: 4px;">${(row.totalPayQAR || 0).toFixed(2)}</td>
+        </tr>`;
+        }).join('')}
+        ${clientSiteRows.length > 1 ? `
+        <tr style="background: #f1f5f9;">
+          <td colspan="3" style="text-align: left; padding-left: 4px; font-weight: bold;">Total Across All Clients / Sites</td>
+          <td style="text-align: right; padding-right: 4px; font-weight: bold;">${clientSiteRows.reduce((s, r) => s + (r.normalHours || 0), 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px; font-weight: bold;">${clientSiteRows.reduce((s, r) => s + (r.normalOtHours || 0), 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px; font-weight: bold;">${clientSiteRows.reduce((s, r) => s + (r.nightOtHours || 0) + (r.fridayOtHours || 0) + (r.holidayOtHours || 0), 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px; font-weight: bold;">${clientSiteRows.reduce((s, r) => s + (r.totalHours || 0), 0).toFixed(2)}</td>
+          <td style="text-align: right; padding-right: 4px; font-weight: bold;">${clientSiteRows.reduce((s, r) => s + (r.totalPayQAR || 0), 0).toFixed(2)}</td>
+        </tr>` : ''}
+      </tbody>
+    </table>` : ''}
 
     <!-- Earnings & Deductions Breakdown -->
     <table class="breakdown-table">
@@ -734,10 +807,23 @@ export function buildDirectPayslipPDFDoc(
   if (adj.penaltyDeduction > 0) deductionsList.push({ label: 'Penalty / Safety Fine', amount: adj.penaltyDeduction });
   if (adj.otherDeduction > 0) deductionsList.push({ label: 'Other Deductions', amount: adj.otherDeduction });
 
+  const pdfClientSiteRows = isHourlyPdf ? (adj.hourlyClientSiteBreakdown || []) : [];
+  const pdfTotalHourlySum =
+    adj.hourlyTotalHours ??
+    ((adj.hourlyNormalHours || 0) +
+      (adj.hourlyNormalOtHours || 0) +
+      (adj.hourlyNightOtHours || 0) +
+      (adj.hourlyFridayOtHours || 0) +
+      (adj.hourlyHolidayOtHours || 0));
+  const pdfSiteTableExtraH =
+    isHourlyPdf && pdfClientSiteRows.length > 0
+      ? 11 + pdfClientSiteRows.length * 5 + (pdfClientSiteRows.length > 1 ? 5 : 0)
+      : 0;
+
   // Outer Border Box
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.4);
-  const outerHeight = 220; // Exact neat height
+  const outerHeight = Math.min(pageHeight - margin * 2, 162 + pdfSiteTableExtraH);
   doc.rect(margin, margin, contentWidth, outerHeight);
 
   // 1. Header Section
@@ -815,20 +901,37 @@ export function buildDirectPayslipPDFDoc(
   drawInfoRow('Location', (emp.project || emp.department || 'DOHA').substring(0, 22), 'Grade', ((emp as any).grade || emp.category || 'WORKER').substring(0, 20), infoY + lineH * 2);
   drawInfoRow('Designation', (emp.designation || 'Staff').substring(0, 22), 'Passport No./QID', emp.qid || (emp as any).passportNo || 'N/A', infoY + lineH * 3);
   drawInfoRow('Bank Name', (emp.bankName || 'QNB').substring(0, 22), 'Date of Join', formattedDoj, infoY + lineH * 4);
-  drawInfoRow('Basic Salary', (adj.basicSalary || emp.basicSalary || 0).toFixed(2), 'Allowance', totalAllowances.toFixed(2), infoY + lineH * 5);
+  if (isHourlyPdf) {
+    const rateTxt = (adj.hourlyRatesUsed && adj.hourlyRatesUsed.length > 0)
+      ? adj.hourlyRatesUsed.map(r => r.toFixed(2)).join(' / ')
+      : '0.00';
+    drawInfoRow('Pay Type / Rate', `Hourly (${rateTxt}/hr)`.substring(0, 28), 'Total Hours', `${pdfTotalHourlySum.toFixed(2)} hrs`, infoY + lineH * 5);
+  } else {
+    drawInfoRow('Basic Salary', (adj.basicSalary || emp.basicSalary || 0).toFixed(2), 'Allowance', totalAllowances.toFixed(2), infoY + lineH * 5);
+  }
 
   // 3. Attendance & Overtime Matrix Bar Table
   const matrixY = infoY + lineH * 5 + 3;
   const matrixH = 11;
-  const matrixCols = [
-    { title: 'Total Days', val: totalCalDays.toString() },
-    { title: 'Days Present', val: attendanceDays.toString() },
-    { title: 'Absent', val: unpaidDays.toString() },
-    { title: 'Normal OT', val: normalOtHrs.toString() },
-    { title: 'Bonus Hours', val: bonusHours.toString() },
-    { title: 'Holiday OT', val: holidayOtHours.toString() },
-    { title: 'Incentive OT', val: incentiveOtHours.toString() },
-  ];
+  const matrixCols = isHourlyPdf
+    ? [
+        { title: 'Days Worked', val: attendanceDays.toString() },
+        { title: 'Normal Hrs', val: (adj.hourlyNormalHours || 0).toFixed(2) },
+        { title: 'Normal OT', val: (adj.hourlyNormalOtHours || 0).toFixed(2) },
+        { title: 'Night OT', val: (adj.hourlyNightOtHours || 0).toFixed(2) },
+        { title: 'Friday OT', val: (adj.hourlyFridayOtHours || 0).toFixed(2) },
+        { title: 'Holiday OT', val: (adj.hourlyHolidayOtHours || 0).toFixed(2) },
+        { title: 'Total Hours', val: pdfTotalHourlySum.toFixed(2) },
+      ]
+    : [
+        { title: 'Total Days', val: totalCalDays.toString() },
+        { title: 'Days Present', val: attendanceDays.toString() },
+        { title: 'Absent', val: unpaidDays.toString() },
+        { title: 'Normal OT', val: normalOtHrs.toString() },
+        { title: 'Bonus Hours', val: bonusHours.toString() },
+        { title: 'Holiday OT', val: holidayOtHours.toString() },
+        { title: 'Incentive OT', val: incentiveOtHours.toString() },
+      ];
   const colW = contentWidth / matrixCols.length;
 
   doc.rect(margin, matrixY, contentWidth, matrixH);
@@ -844,12 +947,100 @@ export function buildDirectPayslipPDFDoc(
     doc.setTextColor(0, 0, 0);
     doc.text(col.title, x + colW / 2, matrixY + 4, { align: 'center' });
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('helvetica', isHourlyPdf && idx === matrixCols.length - 1 ? 'bold' : 'normal');
     doc.text(col.val, x + colW / 2, matrixY + 9.5, { align: 'center' });
   });
 
+  // 3b. Client / Site Working Hours Breakdown (Hourly employees)
+  let breakY = matrixY + matrixH;
+  if (isHourlyPdf && pdfClientSiteRows.length > 0) {
+    const csTitleY = breakY + 4;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(
+      `Working Hours by Client / Site${pdfClientSiteRows.length > 1 ? ` (${pdfClientSiteRows.length} assignments)` : ''} :`,
+      margin + 1,
+      csTitleY
+    );
+
+    const csTableY = csTitleY + 1.5;
+    const csRowH = 5;
+    const hasCsTotal = pdfClientSiteRows.length > 1;
+    const csTableH = csRowH + pdfClientSiteRows.length * csRowH + (hasCsTotal ? csRowH : 0);
+    // Column widths summing to contentWidth (190mm)
+    const cw = [
+      contentWidth * 0.24, // Client
+      contentWidth * 0.20, // Site
+      contentWidth * 0.07, // Days
+      contentWidth * 0.10, // Normal
+      contentWidth * 0.09, // Norm OT
+      contentWidth * 0.09, // Spec OT
+      contentWidth * 0.10, // Total Hrs
+      contentWidth * 0.11, // Amount
+    ];
+    const cx: number[] = [];
+    let accX = margin;
+    for (const w of cw) {
+      cx.push(accX);
+      accX += w;
+    }
+
+    doc.rect(margin, csTableY, contentWidth, csTableH);
+    doc.line(margin, csTableY + csRowH, margin + contentWidth, csTableY + csRowH);
+    for (let i = 1; i < cx.length; i++) {
+      doc.line(cx[i], csTableY, cx[i], csTableY + csTableH);
+    }
+
+    const csHeaders = ['Client / Project', 'Site', 'Days', 'Normal', 'Norm OT', 'Spec OT', 'Total Hrs', 'QAR'];
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.7);
+    csHeaders.forEach((h, i) => {
+      if (i <= 1) doc.text(h, cx[i] + 1.5, csTableY + 3.5);
+      else if (i === 2) doc.text(h, cx[i] + cw[i] / 2, csTableY + 3.5, { align: 'center' });
+      else doc.text(h, cx[i] + cw[i] - 1.5, csTableY + 3.5, { align: 'right' });
+    });
+
+    pdfClientSiteRows.forEach((row, idx) => {
+      const ry = csTableY + csRowH + idx * csRowH;
+      if (idx > 0) doc.line(margin, ry, margin + contentWidth, ry);
+      const specOt = (row.nightOtHours || 0) + (row.fridayOtHours || 0) + (row.holidayOtHours || 0);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.text(String(row.clientName || '-').substring(0, 24), cx[0] + 1.5, ry + 3.5);
+      doc.text(String(row.siteName || '-').substring(0, 20), cx[1] + 1.5, ry + 3.5);
+      doc.text(String(row.workedDays), cx[2] + cw[2] / 2, ry + 3.5, { align: 'center' });
+      doc.text((row.normalHours || 0).toFixed(2), cx[3] + cw[3] - 1.5, ry + 3.5, { align: 'right' });
+      doc.text((row.normalOtHours || 0).toFixed(2), cx[4] + cw[4] - 1.5, ry + 3.5, { align: 'right' });
+      doc.text(specOt.toFixed(2), cx[5] + cw[5] - 1.5, ry + 3.5, { align: 'right' });
+      doc.setFont('helvetica', 'bold');
+      doc.text((row.totalHours || 0).toFixed(2), cx[6] + cw[6] - 1.5, ry + 3.5, { align: 'right' });
+      doc.setFont('helvetica', 'normal');
+      doc.text((row.totalPayQAR || 0).toFixed(2), cx[7] + cw[7] - 1.5, ry + 3.5, { align: 'right' });
+    });
+
+    if (hasCsTotal) {
+      const ty = csTableY + csRowH + pdfClientSiteRows.length * csRowH;
+      doc.line(margin, ty, margin + contentWidth, ty);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.6);
+      doc.text('Total', cx[0] + 1.5, ty + 3.5);
+      doc.text(pdfClientSiteRows.reduce((s, r) => s + (r.normalHours || 0), 0).toFixed(2), cx[3] + cw[3] - 1.5, ty + 3.5, { align: 'right' });
+      doc.text(pdfClientSiteRows.reduce((s, r) => s + (r.normalOtHours || 0), 0).toFixed(2), cx[4] + cw[4] - 1.5, ty + 3.5, { align: 'right' });
+      doc.text(
+        pdfClientSiteRows.reduce((s, r) => s + (r.nightOtHours || 0) + (r.fridayOtHours || 0) + (r.holidayOtHours || 0), 0).toFixed(2),
+        cx[5] + cw[5] - 1.5,
+        ty + 3.5,
+        { align: 'right' }
+      );
+      doc.text(pdfClientSiteRows.reduce((s, r) => s + (r.totalHours || 0), 0).toFixed(2), cx[6] + cw[6] - 1.5, ty + 3.5, { align: 'right' });
+      doc.text(pdfClientSiteRows.reduce((s, r) => s + (r.totalPayQAR || 0), 0).toFixed(2), cx[7] + cw[7] - 1.5, ty + 3.5, { align: 'right' });
+    }
+
+    breakY = csTableY + csTableH + 0.5;
+  }
+
   // 4. Earnings & Deductions Breakdown Table
-  const breakY = matrixY + matrixH;
   const breakH = 56;
   const halfW = contentWidth / 2;
 

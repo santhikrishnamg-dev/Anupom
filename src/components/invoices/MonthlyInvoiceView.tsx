@@ -18,6 +18,11 @@ import {
   DollarSign,
   Download,
   Archive,
+  AlertTriangle,
+  Clock,
+  Search,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { useHR } from '../../context/HRContext';
 import type {
@@ -34,15 +39,22 @@ import type {
 } from '../../types/operationsTypes';
 import { canRoleViewBillingRates, roundMoney2 } from '../../utils/clientRegisterUtils';
 import {
+  buildAttachedTimesheetGroups,
   buildMonthlyInvoiceDrafts,
   computeInvoiceDashboardMetrics,
+  computeInvoiceTrackerSummary,
   findDuplicateIssuedInvoice,
   findOrphanTimesheets,
   findStaleOpenEmployeeAssignments,
   generateNextCreditNoteNumber,
   isEmployeeActiveForDirectory,
+  isEmployeeEligibleForInvoicing,
   recalculateInvoiceTotals,
 } from '../../utils/monthlyInvoiceEngine';
+import { subscribeInvoiceTrackerEntries } from '../../services/projectFinanceService';
+import type { InvoiceTrackerEntryRecord } from '../../types/projectFinanceTypes';
+import { resolveInvoiceTrackerStage } from '../../utils/managementDashboardEngine';
+import { getQatarTodayISO } from '../../utils/qatarDateMoney';
 import {
   commitEmployeeAssignmentsBatch,
   deleteTimesheetRecordsBatch,
@@ -183,9 +195,14 @@ export const MonthlyInvoiceView: React.FC = () => {
   const [cnAmount, setCnAmount] = useState('');
   const [cnReason, setCnReason] = useState('');
 
-  // Register filters
+  // Register & Tracker Dashboard filters
   const [regStatusFilter, setRegStatusFilter] = useState('All');
   const [dashPeriodKey, setDashPeriodKey] = useState('');
+  const [trackerEntries, setTrackerEntries] = useState<InvoiceTrackerEntryRecord[]>([]);
+  const [trackerClientFilter, setTrackerClientFilter] = useState('');
+  const [trackerAlertFilter, setTrackerAlertFilter] = useState<'all' | 'overdue' | 'due_soon' | 'open' | 'paid' | 'draft' | 'cancelled'>('all');
+  const [trackerSearch, setTrackerSearch] = useState('');
+  const [showAttachedTimesheets, setShowAttachedTimesheets] = useState(true);
 
   // Live sync & pagination state (Task 2)
   const [syncState, setSyncState] = useState<OpsSyncState>({ status: 'synced' });
@@ -232,6 +249,13 @@ export const MonthlyInvoiceView: React.FC = () => {
       onData: setOtherCharges,
       onError: err => flash('error', err.message),
     });
+    const unsubTracker = subscribeInvoiceTrackerEntries(
+      setTrackerEntries,
+      err => {
+        // Non-blocking: tracker entries enrich the Invoice Tracker view
+        console.warn('[MonthlyInvoiceView] Tracker sync skipped:', err?.message || err);
+      }
+    );
     loadTimesheetSettings()
       .then(setTsSettings)
       .catch(() => {});
@@ -239,6 +263,7 @@ export const MonthlyInvoiceView: React.FC = () => {
     return () => {
       unsubCatalog();
       unsubOtherCharges();
+      unsubTracker();
     };
   }, []);
 
@@ -557,8 +582,18 @@ export const MonthlyInvoiceView: React.FC = () => {
     currentRole === 'Finance/Payroll Officer';
 
   const pendingTimesheetsCount = useMemo(() => {
+    const empById = new Map(liveDirectoryEmployees.map(e => [e.id, e]));
+    const empByNo = new Map(
+      liveDirectoryEmployees
+        .filter(e => e.empNo)
+        .map(e => [String(e.empNo).trim().toLowerCase(), e])
+    );
     return syncedTimesheets.filter(ts => {
       if (ts.periodEnd < periodStart || ts.periodStart > periodEnd) return false;
+      const emp =
+        empById.get(ts.employeeId) ||
+        (ts.empNo ? empByNo.get(String(ts.empNo).trim().toLowerCase()) : undefined);
+      if (!emp || !isEmployeeEligibleForInvoicing(emp, periodStart, periodEnd)) return false;
       if (!isTimesheetEligibleForQuickApprove(ts, filterClientId || undefined)) return false;
       if (
         filterClientId &&
@@ -576,7 +611,7 @@ export const MonthlyInvoiceView: React.FC = () => {
       }
       return true;
     }).length;
-  }, [syncedTimesheets, periodStart, periodEnd, filterClientId, filterSiteId]);
+  }, [syncedTimesheets, liveDirectoryEmployees, periodStart, periodEnd, filterClientId, filterSiteId]);
 
   const handleConfirmBulkClientApproval = async (payload: ClientApprovalModalPayload) => {
     if (!filterClientId) {
@@ -1063,6 +1098,42 @@ export const MonthlyInvoiceView: React.FC = () => {
     }
   };
 
+  const handlePrintSingle = async (inv: MonthlyInvoiceRecord) => {
+    const ok = printMonthlyInvoicePDF(inv, company, {
+      onError: async (err: any) => {
+        flash('error', `Browser print blocked (${err?.message || 'error'}). Downloading PDF instead...`);
+        try {
+          const name = await downloadMonthlyInvoicePdf(inv, company);
+          flash('success', `Downloaded ${name} as fallback.`);
+        } catch (pdfErr: any) {
+          flash('error', pdfErr?.message || 'Print and PDF fallback both failed.');
+        }
+      },
+    });
+    if (!ok) {
+      flash('error', 'Print preview could not open. Use Download PDF to print directly.');
+    } else {
+      flash('success', `Opening print dialog for ${inv.invoiceNo}...`);
+    }
+  };
+
+  const handlePrintBatch = async (chosen: MonthlyInvoiceRecord[]) => {
+    if (!chosen.length) {
+      flash('error', 'Select at least one invoice to print.');
+      return;
+    }
+    const ok = printBatchMonthlyInvoicesPDF(chosen, company, {
+      onError: (err: any) => {
+        flash('error', `Batch print blocked (${err?.message || 'error'}). Use Download PDFs instead.`);
+      },
+    });
+    if (!ok) {
+      flash('error', 'Batch print could not open. Try downloading PDFs instead.');
+    } else {
+      flash('success', `Opening print dialog for ${chosen.length} invoice(s)...`);
+    }
+  };
+
   const dashboardMetrics = useMemo(
     () =>
       computeInvoiceDashboardMetrics({
@@ -1073,6 +1144,43 @@ export const MonthlyInvoiceView: React.FC = () => {
       }),
     [invoices, syncedTimesheets, liveDirectoryEmployees, dashPeriodKey]
   );
+
+  const trackerMap = useMemo(() => {
+    const map = new Map<string, InvoiceTrackerEntryRecord>();
+    for (const t of trackerEntries) {
+      if (t.invoiceId) map.set(t.invoiceId, t);
+    }
+    return map;
+  }, [trackerEntries]);
+
+  const trackerSummary = useMemo(
+    () =>
+      computeInvoiceTrackerSummary({
+        invoices,
+        todayISO: getQatarTodayISO(),
+        periodKey: dashPeriodKey || undefined,
+        clientId: trackerClientFilter || undefined,
+        dueSoonDays: 7,
+      }),
+    [invoices, dashPeriodKey, trackerClientFilter]
+  );
+
+  const filteredTrackerItems = useMemo(() => {
+    const q = trackerSearch.trim().toLowerCase();
+    return trackerSummary.items.filter(item => {
+      if (trackerAlertFilter === 'overdue' && !item.isOverdue) return false;
+      if (trackerAlertFilter === 'due_soon' && !item.isDueSoon) return false;
+      if (trackerAlertFilter === 'open' && (item.alertState === 'paid' || item.alertState === 'cancelled' || item.alertState === 'draft')) return false;
+      if (trackerAlertFilter === 'paid' && item.alertState !== 'paid') return false;
+      if (trackerAlertFilter === 'draft' && item.alertState !== 'draft') return false;
+      if (trackerAlertFilter === 'cancelled' && item.alertState !== 'cancelled') return false;
+      if (q) {
+        const hay = `${item.invoice.invoiceNo} ${item.invoice.clientName} ${item.invoice.projectName || ''} ${item.invoice.siteFilterName || ''} ${item.invoice.periodLabel || ''} ${item.invoice.status}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [trackerSummary.items, trackerAlertFilter, trackerSearch]);
 
   const registerInvoices = useMemo(
     () =>
@@ -1174,7 +1282,7 @@ export const MonthlyInvoiceView: React.FC = () => {
             { id: 'generate', label: 'Generate & Preview', icon: Plus },
             { id: 'register', label: `Invoices Register (${invoices.length})`, icon: FileText },
             { id: 'credit-notes', label: `Credit Notes (${creditNotes.length})`, icon: CreditCard },
-            { id: 'dashboard', label: 'Billing Dashboard', icon: BarChart3 },
+            { id: 'dashboard', label: 'Tracker & Dashboard', icon: BarChart3 },
           ] as const
         ).map(t => {
           const Icon = t.icon;
@@ -1491,7 +1599,7 @@ export const MonthlyInvoiceView: React.FC = () => {
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => printMonthlyInvoicePDF(activeInvoice, company)}
+                    onClick={() => handlePrintSingle(activeInvoice)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5 text-amber-400" />
@@ -1799,6 +1907,102 @@ export const MonthlyInvoiceView: React.FC = () => {
                 </div>
               </div>
 
+              {/* Attached Client/Project-Filtered Employee Timesheets */}
+              {(() => {
+                const attachedGroups = buildAttachedTimesheetGroups(activeInvoice);
+                if (!attachedGroups.length) return null;
+                const showNightAtt = attachedGroups.some(g => g.nightOtHours > 0);
+                const totalAttHours = attachedGroups.reduce((s, g) => s + g.totalHours, 0);
+                return (
+                  <div className="bg-slate-950/60 border border-cyan-500/25 rounded-xl overflow-hidden text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setShowAttachedTimesheets(v => !v)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-slate-900/70 hover:bg-slate-900 transition cursor-pointer text-left"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {showAttachedTimesheets ? (
+                          <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-cyan-400 shrink-0" />
+                        )}
+                        <span className="font-bold text-cyan-300 uppercase text-[10px] tracking-wider">
+                          Attached Employee Timesheets — {attachedGroups.length} employee(s) • {totalAttHours.toFixed(2)} hrs
+                        </span>
+                        <span className="text-[10px] text-slate-400 truncate">
+                          (Strictly {activeInvoice.clientName}{activeInvoice.projectName || activeInvoice.siteFilterName ? ` / ${activeInvoice.projectName || activeInvoice.siteFilterName}` : ''} only — included in Print, PDF &amp; Excel)
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-cyan-300 font-semibold shrink-0">
+                        {showAttachedTimesheets ? 'Hide' : 'Show'}
+                      </span>
+                    </button>
+                    {showAttachedTimesheets && (
+                      <div className="p-3 space-y-3 max-h-[420px] overflow-y-auto">
+                        {attachedGroups.map(g => (
+                          <div key={g.employeeId || g.empNo} className="border border-slate-800 rounded-lg overflow-hidden bg-slate-950/80">
+                            <div className="px-3 py-1.5 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[11px]">
+                                <span className="font-mono text-amber-400 font-bold mr-1.5">{g.empNo}</span>
+                                <span className="text-white font-semibold">{g.employeeName}</span>
+                                <span className="text-slate-400 ml-2">{g.billingDesignation}</span>
+                                {g.qid && <span className="text-slate-500 font-mono ml-2">QID: {g.qid}</span>}
+                              </div>
+                              <div className="text-[10px] font-mono text-cyan-300 font-semibold">
+                                {g.workedDays} day(s) • Total {g.totalHours.toFixed(2)} hrs
+                              </div>
+                            </div>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-[10.5px] text-left">
+                                <thead className="text-slate-400 border-b border-slate-800/80">
+                                  <tr>
+                                    <th className="py-1.5 px-2.5">Date</th>
+                                    <th className="py-1.5 px-2">Day</th>
+                                    <th className="py-1.5 px-2">Project / Site</th>
+                                    <th className="py-1.5 px-2 text-right">Normal</th>
+                                    <th className="py-1.5 px-2 text-right">Norm OT</th>
+                                    {showNightAtt && <th className="py-1.5 px-2 text-right">Night OT</th>}
+                                    <th className="py-1.5 px-2 text-right">Fri OT</th>
+                                    <th className="py-1.5 px-2 text-right">Hol OT</th>
+                                    <th className="py-1.5 px-2.5 text-right">Total Hrs</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/50 font-mono">
+                                  {g.entries.map((e, i) => (
+                                    <tr key={`${e.date}-${e.siteId}-${i}`} className="hover:bg-slate-900/50">
+                                      <td className="py-1 px-2.5 text-slate-200 whitespace-nowrap">{e.date}</td>
+                                      <td className="py-1 px-2 text-slate-400 font-sans">{e.dayLabel}</td>
+                                      <td className="py-1 px-2 text-slate-300 font-sans">{e.siteName}</td>
+                                      <td className="py-1 px-2 text-right text-slate-200">{e.normalHours.toFixed(2)}</td>
+                                      <td className="py-1 px-2 text-right text-slate-300">{e.normalOtHours.toFixed(2)}</td>
+                                      {showNightAtt && <td className="py-1 px-2 text-right text-slate-300">{e.nightOtHours.toFixed(2)}</td>}
+                                      <td className="py-1 px-2 text-right text-slate-300">{e.fridayOtHours.toFixed(2)}</td>
+                                      <td className="py-1 px-2 text-right text-slate-300">{e.holidayOtHours.toFixed(2)}</td>
+                                      <td className="py-1 px-2.5 text-right text-emerald-300 font-bold">{e.totalHours.toFixed(2)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                                <tfoot className="bg-slate-900/60 border-t border-slate-800 font-mono font-bold text-white">
+                                  <tr>
+                                    <td colSpan={3} className="py-1 px-2.5 text-right font-sans text-slate-300">Subtotal ({g.workedDays}d)</td>
+                                    <td className="py-1 px-2 text-right">{g.normalHours.toFixed(2)}</td>
+                                    <td className="py-1 px-2 text-right">{g.normalOtHours.toFixed(2)}</td>
+                                    {showNightAtt && <td className="py-1 px-2 text-right">{g.nightOtHours.toFixed(2)}</td>}
+                                    <td className="py-1 px-2 text-right">{g.fridayOtHours.toFixed(2)}</td>
+                                    <td className="py-1 px-2 text-right">{g.holidayOtHours.toFixed(2)}</td>
+                                    <td className="py-1 px-2.5 text-right text-emerald-300">{g.totalHours.toFixed(2)}</td>
+                                  </tr>
+                                </tfoot>
+                              </table>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Other Charges (Equipment / Tool Rentals & Recharges) */}
               {(activeInvoice.otherChargeLines || []).length > 0 && (
                 <div className="bg-slate-950/60 border border-amber-500/25 rounded-xl p-3.5 space-y-2 text-xs">
@@ -1998,7 +2202,7 @@ export const MonthlyInvoiceView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const chosen = registerInvoices.filter(i => selectedRegisterIds.includes(i.id));
-                    printBatchMonthlyInvoicesPDF(chosen, company);
+                    handlePrintBatch(chosen);
                   }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
                 >
@@ -2161,7 +2365,7 @@ export const MonthlyInvoiceView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => printMonthlyInvoicePDF(inv, company)}
+                          onClick={() => handlePrintSingle(inv)}
                           className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer"
                           title="Print"
                         >
@@ -2281,37 +2485,313 @@ export const MonthlyInvoiceView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: BILLING DASHBOARD (finance roles only) */}
+      {/* TAB 4: INVOICE TRACKER & STATUS DASHBOARD (finance roles only) */}
       {activeTab === 'dashboard' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <h2 className="text-sm font-bold text-white">Billing &amp; Margin Dashboard</h2>
-            <input
-              type="month"
-              value={dashPeriodKey}
-              onChange={e => setDashPeriodKey(e.target.value)}
-              className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
-              title="Filter by month (leave blank for all periods)"
-            />
+            <div>
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-amber-400" />
+                Invoice Tracker &amp; Status Dashboard
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Live tracking of invoice issue dates, values, due dates, overdue alerts, ageing buckets &amp; collection status (Asia/Qatar: {trackerSummary.todayISO}).
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="month"
+                value={dashPeriodKey}
+                onChange={e => setDashPeriodKey(e.target.value)}
+                className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                title="Filter by month (leave blank for all periods)"
+              />
+              {dashPeriodKey && (
+                <button
+                  type="button"
+                  onClick={() => setDashPeriodKey('')}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer"
+                >
+                  All Periods
+                </button>
+              )}
+              <select
+                value={trackerClientFilter}
+                onChange={e => setTrackerClientFilter(e.target.value)}
+                className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+              >
+                <option value="">All Clients</option>
+                {clients.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.code ? `${c.code} — ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-              <div className="text-[11px] text-slate-400">Total Billed (Issued+)</div>
-              <div className="text-lg font-bold font-mono text-white mt-1">QAR {fmt(dashboardMetrics.totalBilledQAR)}</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-              <div className="text-[11px] text-slate-400">Outstanding Receivables</div>
-              <div className="text-lg font-bold font-mono text-amber-300 mt-1">QAR {fmt(dashboardMetrics.totalOutstandingQAR)}</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-              <div className="text-[11px] text-slate-400">Approved Hours Not Invoiced</div>
-              <div className="text-lg font-bold font-mono text-cyan-300 mt-1">{dashboardMetrics.uninvoicedApprovedHours.toFixed(2)} hrs</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-              <div className="text-[11px] text-slate-400">Gross Margin (vs Hourly Cost)</div>
-              <div className="text-lg font-bold font-mono text-emerald-300 mt-1">
-                QAR {fmt(dashboardMetrics.totalMarginQAR)} ({dashboardMetrics.marginPercent.toFixed(1)}%)
+
+          {/* Overdue Alert Banner */}
+          {trackerSummary.overdueCount > 0 && (
+            <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/25 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-300" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-rose-200">
+                    Overdue Alert: {trackerSummary.overdueCount} invoice(s) past due date — QAR {fmt(trackerSummary.overdueAmountQAR)}
+                  </div>
+                  <div className="text-xs text-rose-200/80 mt-0.5">
+                    Oldest overdue invoice is <strong>{trackerSummary.maxDaysOverdue} days</strong> past due. Follow up with clients or review in Legal Recovery / Management Dashboard.
+                  </div>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setTrackerAlertFilter(trackerAlertFilter === 'overdue' ? 'all' : 'overdue')}
+                className="px-3.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                {trackerAlertFilter === 'overdue' ? 'Show All Invoices' : 'View Overdue Only'}
+              </button>
+            </div>
+          )}
+
+          {/* Primary KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div className="text-[11px] text-slate-400">Total Invoiced (Issued+)</div>
+              <div className="text-base font-bold font-mono text-white mt-1">QAR {fmt(trackerSummary.totalValueQAR)}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{trackerSummary.totalCount - trackerSummary.draftCount - trackerSummary.cancelledCount} active inv.</div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-900/70 border border-emerald-500/20">
+              <div className="text-[11px] text-slate-400">Total Collected (Paid)</div>
+              <div className="text-base font-bold font-mono text-emerald-300 mt-1">QAR {fmt(trackerSummary.totalPaidQAR)}</div>
+              <div className="text-[10px] text-emerald-400/80 mt-0.5">{trackerSummary.paidCount} paid in full</div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-900/70 border border-amber-500/20">
+              <div className="text-[11px] text-slate-400">Balance Due / Open</div>
+              <div className="text-base font-bold font-mono text-amber-300 mt-1">QAR {fmt(trackerSummary.totalBalanceDueQAR)}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Pending collection</div>
+            </div>
+            <div className={`p-3.5 rounded-xl border ${trackerSummary.overdueCount > 0 ? 'bg-rose-500/10 border-rose-500/40' : 'bg-slate-900/70 border-slate-800'}`}>
+              <div className="text-[11px] text-rose-300 flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" /> Overdue Alert
+              </div>
+              <div className="text-base font-bold font-mono text-rose-300 mt-1">QAR {fmt(trackerSummary.overdueAmountQAR)}</div>
+              <div className="text-[10px] text-rose-300/80 mt-0.5">{trackerSummary.overdueCount} invoice(s) overdue</div>
+            </div>
+            <div className={`p-3.5 rounded-xl border ${trackerSummary.dueSoonCount > 0 ? 'bg-orange-500/10 border-orange-500/30' : 'bg-slate-900/70 border-slate-800'}`}>
+              <div className="text-[11px] text-orange-300 flex items-center gap-1">
+                <Clock className="w-3 h-3" /> Due Soon (≤7d)
+              </div>
+              <div className="text-base font-bold font-mono text-orange-300 mt-1">QAR {fmt(trackerSummary.dueSoonAmountQAR)}</div>
+              <div className="text-[10px] text-orange-300/80 mt-0.5">{trackerSummary.dueSoonCount} due within 7 days</div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div className="text-[11px] text-slate-400">Uninvoiced Approved Hrs</div>
+              <div className="text-base font-bold font-mono text-cyan-300 mt-1">{dashboardMetrics.uninvoicedApprovedHours.toFixed(2)} hrs</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{trackerSummary.draftCount} draft(s): QAR {fmt(trackerSummary.draftAmountQAR)}</div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div className="text-[11px] text-slate-400">Gross Margin</div>
+              <div className="text-base font-bold font-mono text-emerald-300 mt-1">QAR {fmt(dashboardMetrics.totalMarginQAR)}</div>
+              <div className="text-[10px] text-emerald-400/80 mt-0.5">{dashboardMetrics.marginPercent.toFixed(1)}% vs hourly cost</div>
+            </div>
+          </div>
+
+          {/* Ageing Buckets Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {[
+              { label: 'Current (Not Due)', data: trackerSummary.ageing.current, cls: 'text-emerald-300 border-emerald-500/20' },
+              { label: '1–30 Days Overdue', data: trackerSummary.ageing.d1_30, cls: 'text-amber-300 border-amber-500/25' },
+              { label: '31–60 Days Overdue', data: trackerSummary.ageing.d31_60, cls: 'text-orange-300 border-orange-500/25' },
+              { label: '61–90 Days Overdue', data: trackerSummary.ageing.d61_90, cls: 'text-rose-300 border-rose-500/30' },
+              { label: '90+ Days Overdue', data: trackerSummary.ageing.d90Plus, cls: 'text-red-300 border-red-500/40 bg-red-500/5' },
+            ].map(b => (
+              <div key={b.label} className={`p-3 rounded-xl bg-slate-900/60 border ${b.cls}`}>
+                <div className="text-[10px] text-slate-400 uppercase tracking-wide">{b.label}</div>
+                <div className="text-sm font-bold font-mono mt-1">QAR {fmt(b.data.amountQAR)}</div>
+                <div className="text-[10px] text-slate-500">{b.data.count} invoice(s)</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Detailed Invoice Tracker Table */}
+          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(
+                  [
+                    { id: 'all', label: `All (${trackerSummary.totalCount})` },
+                    { id: 'overdue', label: `Overdue (${trackerSummary.overdueCount})` },
+                    { id: 'due_soon', label: `Due Soon (${trackerSummary.dueSoonCount})` },
+                    { id: 'open', label: 'Open' },
+                    { id: 'paid', label: `Paid (${trackerSummary.paidCount})` },
+                    { id: 'draft', label: `Draft (${trackerSummary.draftCount})` },
+                    { id: 'cancelled', label: `Cancelled (${trackerSummary.cancelledCount})` },
+                  ] as const
+                ).map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTrackerAlertFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      trackerAlertFilter === f.id
+                        ? f.id === 'overdue'
+                          ? 'bg-rose-500/25 text-rose-200 border border-rose-500/40'
+                          : 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                        : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full md:w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={trackerSearch}
+                  onChange={e => setTrackerSearch(e.target.value)}
+                  placeholder="Search invoice no, client, site..."
+                  className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="text-[11px] text-slate-400 uppercase border-b border-slate-800">
+                  <tr>
+                    <th className="py-2 pr-2">Invoice No</th>
+                    <th className="py-2 pr-2">Client / Site</th>
+                    <th className="py-2 pr-2">Period</th>
+                    <th className="py-2 pr-2">Issue Date</th>
+                    <th className="py-2 pr-2 text-right">Value (QAR)</th>
+                    <th className="py-2 pr-2 text-right">Paid</th>
+                    <th className="py-2 pr-2 text-right">Balance Due</th>
+                    <th className="py-2 pr-2">Due Date</th>
+                    <th className="py-2 pr-2">Due / Overdue Alert</th>
+                    <th className="py-2 pr-2">Stage / Status</th>
+                    <th className="py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {filteredTrackerItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-8 text-center text-slate-400">
+                        No invoices match the selected tracker filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTrackerItems.map(item => {
+                      const inv = item.invoice;
+                      const tr = trackerMap.get(inv.id);
+                      const stage = resolveInvoiceTrackerStage(inv, tr);
+                      return (
+                        <tr key={inv.id} className={item.isOverdue ? 'bg-rose-500/5 hover:bg-rose-500/10' : 'hover:bg-slate-800/30'}>
+                          <td className="py-2.5 pr-2 font-mono font-bold text-white whitespace-nowrap">{inv.invoiceNo}</td>
+                          <td className="py-2.5 pr-2">
+                            <div className="text-slate-100 font-semibold">{inv.clientName}</div>
+                            {(inv.projectName || inv.siteFilterName) && (
+                              <div className="text-[10px] text-slate-400">{inv.projectName || inv.siteFilterName}</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-2 text-slate-300 whitespace-nowrap">{inv.periodKey}</td>
+                          <td className="py-2.5 pr-2 font-mono text-slate-300 whitespace-nowrap">{item.issueDate || '—'}</td>
+                          <td className="py-2.5 pr-2 font-mono text-right text-white whitespace-nowrap">{fmt(item.valueQAR)}</td>
+                          <td className="py-2.5 pr-2 font-mono text-right text-emerald-300 whitespace-nowrap">{fmt(item.paidQAR)}</td>
+                          <td className="py-2.5 pr-2 font-mono text-right font-bold text-amber-300 whitespace-nowrap">{fmt(item.balanceDueQAR)}</td>
+                          <td className="py-2.5 pr-2 font-mono text-slate-300 whitespace-nowrap">{item.dueDate || '—'}</td>
+                          <td className="py-2.5 pr-2 whitespace-nowrap">
+                            {item.alertState === 'overdue' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-200 border border-rose-500/40">
+                                <AlertTriangle className="w-3 h-3" /> {item.daysOverdue}d Overdue
+                              </span>
+                            ) : item.alertState === 'due_soon' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/20 text-orange-200 border border-orange-500/40">
+                                <Clock className="w-3 h-3" /> {item.daysUntilDue === 0 ? 'Due Today' : `Due in ${item.daysUntilDue}d`}
+                              </span>
+                            ) : item.alertState === 'paid' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                <CheckCircle2 className="w-3 h-3" /> Settled
+                              </span>
+                            ) : item.alertState === 'draft' ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-700/60 text-slate-300">
+                                Draft (Not Issued)
+                              </span>
+                            ) : item.alertState === 'cancelled' ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-500">
+                                Cancelled
+                              </span>
+                            ) : (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                {item.daysUntilDue !== null ? `${item.daysUntilDue}d remaining` : 'On Track'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-2 whitespace-nowrap">
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_STYLES[inv.status] || 'bg-slate-800 text-slate-300 border-slate-700'}`}>
+                              {stage}
+                            </span>
+                            {tr?.submittedDate && (
+                              <div className="text-[9px] text-slate-500 mt-0.5">Sub: {tr.submittedDate}</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap space-x-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedInvoiceId(inv.id);
+                                setActiveTab('generate');
+                              }}
+                              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold cursor-pointer"
+                            >
+                              Open
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handlePrintSingle(inv)}
+                              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer"
+                              title="Print Invoice"
+                            >
+                              <Printer className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const name = await downloadMonthlyInvoicePdf(inv, company);
+                                  flash('success', `Downloaded ${name}.`);
+                                } catch (err: any) {
+                                  flash('error', err?.message || 'PDF download failed.');
+                                }
+                              }}
+                              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer"
+                              title="Download PDF"
+                            >
+                              <Download className="w-3 h-3" />
+                            </button>
+                            {(inv.status === 'Issued' || inv.status === 'Partially Paid') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaymentModalInv(inv);
+                                  setPaymentAmount(String(inv.balanceDueQAR));
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border border-emerald-500/30 text-[10px] font-bold cursor-pointer"
+                                title="Record Payment"
+                              >
+                                Pay
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
 

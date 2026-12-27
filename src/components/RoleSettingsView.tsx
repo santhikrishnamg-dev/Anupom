@@ -188,6 +188,7 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
     currentUser, 
     employees, 
     roleModuleAccessLevels, 
+    roleSubModuleAccessLevels,
     updateRoleModuleAccessLevels,
     roleSalaryUnlocks,
     updateEmployeeCustomPrivileges,
@@ -213,6 +214,9 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
   const [roleDrafts, setRoleDrafts] = useState<Record<UserRole, Record<string, ModuleAccessLevel>>>(() => {
     return { ...roleModuleAccessLevels };
   });
+  const [roleSubDrafts, setRoleSubDrafts] = useState<Partial<Record<UserRole, Record<string, ModuleAccessLevel>>>>(() => {
+    return { ...roleSubModuleAccessLevels };
+  });
   const [roleUnlockDrafts, setRoleUnlockDrafts] = useState<RoleSalaryUnlocks>(() => ({ ...roleSalaryUnlocks }));
   const [roleDraftChanged, setRoleDraftChanged] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -221,6 +225,7 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
   const [selectedEmpId, setSelectedEmpId] = useState<string>('');
   const [empSearchQuery, setEmpSearchQuery] = useState('');
   const [overrideCategoryFilter, setOverrideCategoryFilter] = useState('All Categories');
+  const [empExpandedModules, setEmpExpandedModules] = useState<Record<string, boolean>>({});
   const [empDraftOverrides, setEmpDraftOverrides] = useState<Record<string, ModuleAccessLevel>>({});
   const [empDraftSubOverrides, setEmpDraftSubOverrides] = useState<Record<string, ModuleAccessLevel>>({});
   const [empDraftUnlockedSalaryMods, setEmpDraftUnlockedSalaryMods] = useState<string[]>([]);
@@ -258,13 +263,14 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
     }
   }, [company]);
 
-  // Keep unlock drafts synchronized with cloud-hydrated roleSalaryUnlocks when no unsaved changes exist
+  // Keep drafts synchronized with cloud-hydrated role permissions when no unsaved changes exist
   useEffect(() => {
     if (!roleDraftChanged) {
       setRoleUnlockDrafts({ ...roleSalaryUnlocks });
       setRoleDrafts({ ...roleModuleAccessLevels });
+      setRoleSubDrafts({ ...roleSubModuleAccessLevels });
     }
-  }, [roleSalaryUnlocks, roleModuleAccessLevels, roleDraftChanged]);
+  }, [roleSalaryUnlocks, roleModuleAccessLevels, roleSubModuleAccessLevels, roleDraftChanged]);
 
   // Compute live active metrics for tenant
   const tenantActiveMetrics = useMemo(() => {
@@ -281,6 +287,10 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
   const activeRoleLevels = useMemo(() => {
     return roleDrafts[selectedRole] || roleModuleAccessLevels[selectedRole] || DEFAULT_ROLE_ACCESS_LEVELS[selectedRole] || {};
   }, [roleDrafts, roleModuleAccessLevels, selectedRole]);
+
+  const activeRoleSubLevels = useMemo(() => {
+    return roleSubDrafts[selectedRole] ?? roleSubModuleAccessLevels[selectedRole] ?? {};
+  }, [roleSubDrafts, roleSubModuleAccessLevels, selectedRole]);
 
   const activeRoleUnlockedSalaryIds = useMemo(() => {
     return roleUnlockDrafts[selectedRole] ?? roleSalaryUnlocks[selectedRole] ?? [];
@@ -375,12 +385,13 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
     );
   };
 
-  // Handle Module Level Change for Selected Role
+  // Handle Main Module Level Change for Selected Role (cascades cleanly to unlocked sub-modules)
   const handleRoleModuleLevelChange = (moduleId: string, level: ModuleAccessLevel) => {
     if (selectedRole === 'Super Admin') {
       showToast('Super Admin role must always maintain full Edit & Modify privileges.');
       return;
     }
+    const modDef = SYSTEM_MODULES.find(m => m.id === moduleId);
     setRoleDrafts(prev => ({
       ...prev,
       [selectedRole]: {
@@ -388,6 +399,46 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
         [moduleId]: level
       }
     }));
+    if (modDef?.subModules?.length) {
+      setRoleSubDrafts(prev => {
+        const currentRoleSubs = { ...(prev[selectedRole] ?? roleSubModuleAccessLevels[selectedRole] ?? {}) };
+        modDef.subModules!.forEach(sub => {
+          const subUnlocked = !sub.isSalaryConfidential
+            || isSelectedRoleNativeSalary
+            || activeRoleUnlockedSalaryIds.includes(sub.id)
+            || activeRoleUnlockedSalaryIds.includes(moduleId);
+          currentRoleSubs[sub.id] = subUnlocked ? level : 'none';
+        });
+        return { ...prev, [selectedRole]: currentRoleSubs };
+      });
+    }
+    setRoleDraftChanged(true);
+  };
+
+  // Handle individual Sub-Module Level Change for Selected Role
+  const handleRoleSubModuleLevelChange = (parentModuleId: string, subModuleId: string, level: ModuleAccessLevel) => {
+    if (selectedRole === 'Super Admin') {
+      showToast('Super Admin role must always maintain full Edit & Modify privileges.');
+      return;
+    }
+    setRoleSubDrafts(prev => {
+      const currentRoleSubs = { ...(prev[selectedRole] ?? roleSubModuleAccessLevels[selectedRole] ?? {}) };
+      currentRoleSubs[subModuleId] = level;
+      return { ...prev, [selectedRole]: currentRoleSubs };
+    });
+    // Ensure parent module is at least 'view' when enabling a sub-module so it is reachable
+    if (level !== 'none') {
+      const currentParent = activeRoleLevels[parentModuleId] || 'none';
+      if (currentParent === 'none') {
+        setRoleDrafts(prev => ({
+          ...prev,
+          [selectedRole]: {
+            ...(prev[selectedRole] || DEFAULT_ROLE_ACCESS_LEVELS[selectedRole] || {}),
+            [parentModuleId]: 'view'
+          }
+        }));
+      }
+    }
     setRoleDraftChanged(true);
   };
 
@@ -401,6 +452,11 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
     if (action === 'reset-default') {
       const def = DEFAULT_ROLE_ACCESS_LEVELS[selectedRole] || {};
       setRoleDrafts(prev => ({ ...prev, [selectedRole]: { ...def } }));
+      setRoleSubDrafts(prev => {
+        const next = { ...prev };
+        delete next[selectedRole];
+        return next;
+      });
       setRoleUnlockDrafts(prev => ({ ...prev, [selectedRole]: [] }));
       setRoleDraftChanged(true);
       showToast(`Reset permissions & salary locks for ${selectedRole} to system defaults.`);
@@ -409,29 +465,36 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
 
     const targetLevel: ModuleAccessLevel = action === 'all-edit' ? 'edit' : (action === 'all-view' ? 'view' : 'none');
     const updated: Record<string, ModuleAccessLevel> = {};
+    const updatedSubs: Record<string, ModuleAccessLevel> = {};
     SYSTEM_MODULES.forEach(mod => {
       const isRestricted = (mod.isSalaryConfidential || SALARY_CONFIDENTIAL_MODULE_IDS.has(mod.id))
         && !isSelectedRoleNativeSalary
         && !activeRoleUnlockedSalaryIds.includes(mod.id);
-      if (isRestricted && targetLevel !== 'none') {
-        updated[mod.id] = 'none';
-      } else {
-        updated[mod.id] = targetLevel;
-      }
+      const effectiveModLevel: ModuleAccessLevel = isRestricted && targetLevel !== 'none' ? 'none' : targetLevel;
+      updated[mod.id] = effectiveModLevel;
+      mod.subModules?.forEach(sub => {
+        const subRestricted = Boolean(sub.isSalaryConfidential)
+          && !isSelectedRoleNativeSalary
+          && !activeRoleUnlockedSalaryIds.includes(sub.id)
+          && !activeRoleUnlockedSalaryIds.includes(mod.id);
+        updatedSubs[sub.id] = subRestricted && targetLevel !== 'none' ? 'none' : effectiveModLevel;
+      });
     });
 
     setRoleDrafts(prev => ({ ...prev, [selectedRole]: updated }));
+    setRoleSubDrafts(prev => ({ ...prev, [selectedRole]: updatedSubs }));
     setRoleDraftChanged(true);
-    showToast(`Updated all modules for ${selectedRole} to "${targetLevel.toUpperCase()}". Remember to click Save.`);
+    showToast(`Updated all modules & sub-modules for ${selectedRole} to "${targetLevel.toUpperCase()}". Remember to click Save.`);
   };
 
-  // Save Role Permissions
+  // Save Role Permissions (Main + Sub-Modules)
   const handleSaveRolePermissions = () => {
-    const draft = roleDrafts[selectedRole] || {};
+    const draft = roleDrafts[selectedRole] || roleModuleAccessLevels[selectedRole] || {};
+    const subDraft = roleSubDrafts[selectedRole] ?? roleSubModuleAccessLevels[selectedRole] ?? {};
     const unlocks = isOperatorSuperAdmin ? activeRoleUnlockedSalaryIds : undefined;
-    updateRoleModuleAccessLevels(selectedRole, draft, undefined, unlocks);
+    updateRoleModuleAccessLevels(selectedRole, draft, subDraft, unlocks);
     setRoleDraftChanged(false);
-    showToast(`Successfully saved and synced module permissions for ${selectedRole}!`);
+    showToast(`Successfully saved and synced module & sub-module permissions for ${selectedRole}!`);
   };
 
   // Selected Employee for Overrides
@@ -833,6 +896,26 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset Defaults
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const modsWithSubs = SYSTEM_MODULES.filter(m => m.subModules && m.subModules.length > 0);
+                  const allOpen = modsWithSubs.every(m => !!expandedModules[m.id]);
+                  if (allOpen) {
+                    setExpandedModules({});
+                  } else {
+                    const next: Record<string, boolean> = {};
+                    modsWithSubs.forEach(m => { next[m.id] = true; });
+                    setExpandedModules(next);
+                  }
+                }}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {SYSTEM_MODULES.filter(m => m.subModules && m.subModules.length > 0).every(m => !!expandedModules[m.id])
+                  ? 'Collapse All Sub-Modules'
+                  : 'Expand All Sub-Modules'}
+              </button>
             </div>
           </div>
 
@@ -1036,29 +1119,70 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
 
                           {/* Sub-modules count & expand button */}
                           <td className="py-3.5 px-4 text-right">
-                            {mod.subModules && mod.subModules.length > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleModuleExpand(mod.id)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 text-[11px] font-semibold transition"
-                              >
-                                <span>{mod.subModules.length} Sub</span>
-                                {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                              </button>
-                            ) : (
+                            {mod.subModules && mod.subModules.length > 0 ? (() => {
+                              const activeSubCount = mod.subModules.filter(sub => {
+                                const subUnlocked = !sub.isSalaryConfidential
+                                  || isSelectedRoleNativeSalary
+                                  || activeRoleUnlockedSalaryIds.includes(sub.id)
+                                  || activeRoleUnlockedSalaryIds.includes(mod.id);
+                                if (!subUnlocked || currentLevel === 'none') return false;
+                                const subLevel = activeRoleSubLevels[sub.id] !== undefined
+                                  ? activeRoleSubLevels[sub.id]
+                                  : currentLevel;
+                                return subLevel !== 'none';
+                              }).length;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleModuleExpand(mod.id)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 text-[11px] font-semibold transition cursor-pointer"
+                                >
+                                  <span>{activeSubCount}/{mod.subModules.length} Sub</span>
+                                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                                </button>
+                              );
+                            })() : (
                               <span className="text-slate-600 text-[11px]">—</span>
                             )}
                           </td>
                         </tr>
 
-                        {/* Expandable Sub-Modules List */}
+                        {/* Expandable Sub-Modules List — Individually Assignable */}
                         {isExpanded && mod.subModules && mod.subModules.length > 0 && (
                           <tr className="bg-slate-950/60 border-b border-slate-800/80">
                             <td colSpan={5} className="p-4 pl-12">
                               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
-                                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                                  <Layers className="w-3.5 h-3.5 text-cyan-400" />
-                                  Sub-Modules of {mod.label} ({mod.subModules.length})
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                                    <Layers className="w-3.5 h-3.5 text-cyan-400" />
+                                    Sub-Modules of {mod.label} ({mod.subModules.length})
+                                  </div>
+                                  {selectedRole !== 'Super Admin' && !isSalaryRestricted && (
+                                    <div className="flex items-center gap-1.5 text-[10px]">
+                                      <span className="text-slate-500 font-semibold">Assign All:</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRoleModuleLevelChange(mod.id, 'none')}
+                                        className="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold cursor-pointer"
+                                      >
+                                        Hide All
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRoleModuleLevelChange(mod.id, 'view')}
+                                        className="px-2 py-0.5 rounded bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 font-bold cursor-pointer"
+                                      >
+                                        View All
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRoleModuleLevelChange(mod.id, 'edit')}
+                                        className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold cursor-pointer"
+                                      >
+                                        Edit All
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                                   {mod.subModules.map(sub => {
@@ -1066,15 +1190,35 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                                       || isSelectedRoleNativeSalary
                                       || activeRoleUnlockedSalaryIds.includes(sub.id)
                                       || activeRoleUnlockedSalaryIds.includes(mod.id);
-                                    const effectiveSubLevel: ModuleAccessLevel = subUnlocked ? currentLevel : 'none';
+                                    const explicitSubLevel = activeRoleSubLevels[sub.id];
+                                    const effectiveSubLevel: ModuleAccessLevel = !subUnlocked
+                                      ? 'none'
+                                      : currentLevel === 'none'
+                                      ? 'none'
+                                      : explicitSubLevel !== undefined
+                                      ? explicitSubLevel
+                                      : currentLevel;
+                                    const hasCustomSub = explicitSubLevel !== undefined && explicitSubLevel !== currentLevel;
                                     return (
                                       <div 
                                         key={sub.id} 
-                                        className="p-3 rounded-lg bg-slate-950/80 border border-slate-800/80 space-y-1.5"
+                                        className={`p-3 rounded-lg bg-slate-950/80 border space-y-2 ${
+                                          hasCustomSub ? 'border-cyan-500/40' : 'border-slate-800/80'
+                                        }`}
                                       >
-                                        <div className="flex items-center justify-between gap-2">
-                                          <div className="font-bold text-slate-200 text-xs truncate" title={sub.label}>
-                                            {sub.label}
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0">
+                                            <div className="font-bold text-slate-200 text-xs flex items-center gap-1.5 flex-wrap">
+                                              <span>{sub.label}</span>
+                                              {hasCustomSub && (
+                                                <span className="text-[9px] px-1 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-bold">
+                                                  Custom
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">
+                                              {sub.description}
+                                            </div>
                                           </div>
                                           <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                                             effectiveSubLevel === 'edit'
@@ -1083,14 +1227,45 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                                               ? 'bg-blue-500/20 text-blue-300'
                                               : 'bg-rose-500/20 text-rose-300'
                                           }`}>
-                                            {!subUnlocked ? 'Confidential Locked' : effectiveSubLevel === 'edit' ? 'Edit' : effectiveSubLevel === 'view' ? 'View' : 'Hidden'}
+                                            {!subUnlocked ? 'Locked' : effectiveSubLevel === 'edit' ? 'Edit' : effectiveSubLevel === 'view' ? 'View' : 'Hidden'}
                                           </span>
                                         </div>
-                                        <div className="text-[11px] text-slate-400 line-clamp-2">
-                                          {sub.description}
-                                        </div>
+
+                                        {/* Sub-module independent assignment controls */}
+                                        {selectedRole === 'Super Admin' ? (
+                                          <div className="text-[10px] text-purple-300/90 font-semibold bg-purple-500/10 border border-purple-500/20 rounded-md px-2 py-1 text-center">
+                                            Full Access (System Core)
+                                          </div>
+                                        ) : subUnlocked ? (
+                                          <div className="grid grid-cols-3 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
+                                            {(['none', 'view', 'edit'] as ModuleAccessLevel[]).map(lvl => (
+                                              <button
+                                                key={lvl}
+                                                type="button"
+                                                onClick={() => handleRoleSubModuleLevelChange(mod.id, sub.id, lvl)}
+                                                className={`py-1 px-1.5 rounded text-[10px] font-bold transition cursor-pointer ${
+                                                  effectiveSubLevel === lvl
+                                                    ? lvl === 'edit'
+                                                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-500/40'
+                                                      : lvl === 'view'
+                                                      ? 'bg-blue-500/25 text-blue-200 border border-blue-500/40'
+                                                      : 'bg-rose-500/25 text-rose-200 border border-rose-500/40'
+                                                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                                                }`}
+                                              >
+                                                {lvl === 'none' ? 'Hidden' : lvl === 'view' ? 'View' : 'Edit'}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <div className="text-[10px] text-amber-400/90 font-semibold bg-amber-500/10 border border-amber-500/20 rounded-md px-2 py-1 flex items-center justify-center gap-1">
+                                            <Lock className="w-2.5 h-2.5" />
+                                            Confidential Locked
+                                          </div>
+                                        )}
+
                                         {sub.isSalaryConfidential && !isSelectedRoleNativeSalary && isOperatorSuperAdmin && selectedRole !== 'Super Admin' && (
-                                          <div className="pt-1 flex items-center justify-end">
+                                          <div className="pt-0.5 flex items-center justify-end">
                                             {subUnlocked ? (
                                               <button
                                                 type="button"
@@ -1331,6 +1506,7 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                         <th className="py-3 px-4 min-w-[140px]">Role Baseline</th>
                         <th className="py-3 px-4 min-w-[320px] text-center">Specific Override for {selectedEmployee.name}</th>
                         <th className="py-3 px-4 w-28 text-center">Effective Right</th>
+                        <th className="py-3 px-4 w-28 text-right">Sub-Modules</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60 text-xs">
@@ -1354,8 +1530,10 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                           : (overrideLevel !== undefined ? overrideLevel : baselineLevel);
                         const isOverridden = overrideLevel !== undefined;
 
+                        const isEmpModExpanded = !!empExpandedModules[mod.id];
                         return (
-                          <tr key={mod.id} className={`transition hover:bg-slate-800/40 ${isOverridden ? 'bg-cyan-950/15' : ''}`}>
+                          <React.Fragment key={mod.id}>
+                          <tr className={`transition hover:bg-slate-800/40 ${isOverridden ? 'bg-cyan-950/15' : ''}`}>
                             <td className="py-3 px-4">
                               <div className="font-bold text-white text-sm flex items-center gap-1.5 flex-wrap">
                                 {mod.label}
@@ -1508,7 +1686,100 @@ export const RoleSettingsView: React.FC<RoleSettingsViewProps> = ({ initialTab =
                                 {effectiveLevel.toUpperCase()}
                               </span>
                             </td>
+
+                            {/* Sub-Modules Expand */}
+                            <td className="py-3 px-4 text-right">
+                              {mod.subModules && mod.subModules.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setEmpExpandedModules(prev => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[10px] font-bold transition cursor-pointer"
+                                >
+                                  <span>{mod.subModules.length} Sub</span>
+                                  {isEmpModExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                                </button>
+                              ) : (
+                                <span className="text-slate-600 text-[10px]">—</span>
+                              )}
+                            </td>
                           </tr>
+
+                          {/* Expandable Employee Sub-Module Overrides */}
+                          {isEmpModExpanded && mod.subModules && mod.subModules.length > 0 && (
+                            <tr className="bg-slate-950/60 border-b border-slate-800/80">
+                              <td colSpan={6} className="p-4 pl-10">
+                                <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
+                                  <div className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                                    <Layers className="w-3.5 h-3.5 text-cyan-400" />
+                                    Sub-Module Overrides for {mod.label} ({mod.subModules.length})
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {mod.subModules.map(sub => {
+                                      const subOverride = empDraftSubOverrides[sub.id];
+                                      const hasSubOverride = subOverride !== undefined;
+                                      const roleSubBase = roleSubModuleAccessLevels[selectedEmployee.role]?.[sub.id];
+                                      const inheritedSub: ModuleAccessLevel = roleSubBase !== undefined ? roleSubBase : effectiveLevel;
+                                      const effSub: ModuleAccessLevel = hasSubOverride ? subOverride : inheritedSub;
+                                      return (
+                                        <div
+                                          key={sub.id}
+                                          className={`p-3 rounded-lg bg-slate-950/80 border space-y-2 ${
+                                            hasSubOverride ? 'border-cyan-500/40' : 'border-slate-800/80'
+                                          }`}
+                                        >
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                              <div className="font-bold text-slate-200 text-xs">{sub.label}</div>
+                                              <div className="text-[10px] text-slate-400 line-clamp-2 mt-0.5">{sub.description}</div>
+                                            </div>
+                                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                              effSub === 'edit'
+                                                ? 'bg-emerald-500/20 text-emerald-300'
+                                                : effSub === 'view'
+                                                ? 'bg-blue-500/20 text-blue-300'
+                                                : 'bg-rose-500/20 text-rose-300'
+                                            }`}>
+                                              {effSub.toUpperCase()}
+                                            </span>
+                                          </div>
+                                          <div className="grid grid-cols-4 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleEmpSubModuleOverride(sub.id, 'inherit')}
+                                              className={`py-1 px-1 rounded text-[9px] font-bold transition cursor-pointer ${
+                                                !hasSubOverride ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                                              }`}
+                                            >
+                                              Role
+                                            </button>
+                                            {(['none', 'view', 'edit'] as ModuleAccessLevel[]).map(lvl => (
+                                              <button
+                                                key={lvl}
+                                                type="button"
+                                                onClick={() => handleEmpSubModuleOverride(sub.id, lvl)}
+                                                className={`py-1 px-1 rounded text-[9px] font-bold transition cursor-pointer ${
+                                                  subOverride === lvl
+                                                    ? lvl === 'edit'
+                                                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-500/40'
+                                                      : lvl === 'view'
+                                                      ? 'bg-blue-500/25 text-blue-200 border border-blue-500/40'
+                                                      : 'bg-rose-500/25 text-rose-200 border border-rose-500/40'
+                                                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                                                }`}
+                                              >
+                                                {lvl === 'none' ? 'Block' : lvl === 'view' ? 'View' : 'Edit'}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          </React.Fragment>
                         );
                       })}
                     </tbody>

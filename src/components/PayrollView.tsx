@@ -6372,9 +6372,13 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ setActiveTab }) => {
                       <span className="font-bold">{selectedEmpPayslip.bankName || 'QNB'}</span>
                     </div>
                     <div className="flex">
-                      <span className="w-24 shrink-0 font-normal">Basic Salary</span>
+                      <span className="w-24 shrink-0 font-normal">{adj.payType === 'Hourly' ? 'Pay Type / Rate' : 'Basic Salary'}</span>
                       <span className="w-3 font-bold">:</span>
-                      <span className="font-bold">{(adj.basicSalary || selectedEmpPayslip.basicSalary || 0).toFixed(2)}</span>
+                      <span className="font-bold">
+                        {adj.payType === 'Hourly'
+                          ? `Hourly (${(adj.hourlyRatesUsed || []).map(r => r.toFixed(2)).join(' / ') || '0.00'} QAR/hr)`
+                          : (adj.basicSalary || selectedEmpPayslip.basicSalary || 0).toFixed(2)}
+                      </span>
                     </div>
                   </div>
 
@@ -6400,15 +6404,28 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ setActiveTab }) => {
                       <span className="font-bold">{selectedEmpPayslip.doj || 'N/A'}</span>
                     </div>
                     <div className="flex">
-                      <span className="w-28 shrink-0 font-normal">Allowance</span>
+                      <span className="w-28 shrink-0 font-normal">{adj.payType === 'Hourly' ? 'Total Hours' : 'Allowance'}</span>
                       <span className="w-3 font-bold">:</span>
-                      <span className="font-bold">{((adj.housingAllowance || 0) + (adj.foodAllowance || 0) + (adj.transportAllowance || 0) + (adj.otherAllowance || 0)).toFixed(2)}</span>
+                      <span className="font-bold">
+                        {adj.payType === 'Hourly'
+                          ? `${(
+                              adj.hourlyTotalHours ??
+                              ((adj.hourlyNormalHours || 0) +
+                                (adj.hourlyNormalOtHours || 0) +
+                                (adj.hourlyNightOtHours || 0) +
+                                (adj.hourlyFridayOtHours || 0) +
+                                (adj.hourlyHolidayOtHours || 0))
+                            ).toFixed(2)} hrs`
+                          : ((adj.housingAllowance || 0) + (adj.foodAllowance || 0) + (adj.transportAllowance || 0) + (adj.otherAllowance || 0)).toFixed(2)}
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Attendance & OT Matrix Bar */}
                 {(() => {
+                  const isHourlyPreview = adj.payType === 'Hourly';
+                  const clientSiteRows = isHourlyPreview ? (adj.hourlyClientSiteBreakdown || []) : [];
                   const totalDays = getDaysInMonth(selectedMonth, selectedYear);
                   const daysPres = adj.daysPresent ?? (totalDays - (adj.unpaidDays || 0));
                   const absDays = adj.unpaidDays || 0;
@@ -6416,6 +6433,13 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ setActiveTab }) => {
                   const bHrs = (adj as any).bonusHours || 0;
                   const hOtHrs = (adj as any).holidayOtHours !== undefined ? (adj as any).holidayOtHours : (adj.specialOtHours || adj.otHoursSpecial || 0);
                   const iOtHrs = (adj as any).incentiveOtHours || (adj as any).fixedOtHours || 0;
+                  const totalHourlySum =
+                    adj.hourlyTotalHours ??
+                    ((adj.hourlyNormalHours || 0) +
+                      (adj.hourlyNormalOtHours || 0) +
+                      (adj.hourlyNightOtHours || 0) +
+                      (adj.hourlyFridayOtHours || 0) +
+                      (adj.hourlyHolidayOtHours || 0));
 
                   // Build Earnings & Deductions items
                   const fixedOtBase = adj.fixedOtAllowance !== undefined ? adj.fixedOtAllowance : (selectedEmpPayslip.otAllowance || 0);
@@ -6429,20 +6453,50 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ setActiveTab }) => {
                     ? adj.specialOtAmount 
                     : calculateSpecialOtAmount(adj.basicSalary || 0, hOtHrs, totalDays);
 
-                  const earnList: { label: string; amt: number }[] = [
-                    { label: 'Basic Salary', amt: adj.basicSalary || selectedEmpPayslip.basicSalary || 0 }
-                  ];
-                  if (adj.housingAllowance > 0) earnList.push({ label: 'Housing Allowance', amt: adj.housingAllowance });
-                  if (adj.foodAllowance > 0) earnList.push({ label: 'Food Allowance', amt: adj.foodAllowance });
-                  if (adj.transportAllowance > 0) earnList.push({ label: 'Transport Allowance', amt: adj.transportAllowance });
-                  if (adj.otherAllowance > 0) earnList.push({ label: 'Other Allowance', amt: adj.otherAllowance });
-                  if (fixedOtEarned > 0) earnList.push({ label: 'Fixed Overtime Allowance', amt: fixedOtEarned });
-                  if (normalOtAmt > 0) earnList.push({ label: `Normal OT (${nOtHrs} hrs)`, amt: normalOtAmt });
-                  if (specialOtAmt > 0) earnList.push({ label: `Holiday / Special OT (${hOtHrs} hrs)`, amt: specialOtAmt });
-                  if (adj.otAmount > 0 && normalOtAmt === 0 && specialOtAmt === 0 && fixedOtEarned === 0) {
-                    earnList.push({ label: 'Overtime Pay', amt: adj.otAmount });
+                  const earnList: { label: string; amt: number }[] = [];
+                  if (isHourlyPreview) {
+                    const rateLabel = (adj.hourlyRatesUsed && adj.hourlyRatesUsed.length > 0)
+                      ? ` @ ${adj.hourlyRatesUsed.map(r => r.toFixed(2)).join('/')}`
+                      : '';
+                    earnList.push({
+                      label: `Normal Hours (${(adj.hourlyNormalHours || 0).toFixed(2)}h${rateLabel})`,
+                      amt: adj.hourlyNormalPay ?? adj.basicSalary ?? 0,
+                    });
+                    if ((adj.hourlyNormalOtPay || 0) > 0) {
+                      earnList.push({ label: `Normal OT (${(adj.hourlyNormalOtHours || 0).toFixed(2)}h)`, amt: adj.hourlyNormalOtPay || 0 });
+                    }
+                    if ((adj.hourlyNightOtPay || 0) > 0) {
+                      earnList.push({ label: `Night OT (${(adj.hourlyNightOtHours || 0).toFixed(2)}h)`, amt: adj.hourlyNightOtPay || 0 });
+                    }
+                    if ((adj.hourlyFridayOtPay || 0) > 0) {
+                      earnList.push({ label: `Friday OT (${(adj.hourlyFridayOtHours || 0).toFixed(2)}h)`, amt: adj.hourlyFridayOtPay || 0 });
+                    }
+                    if ((adj.hourlyHolidayOtPay || 0) > 0) {
+                      earnList.push({ label: `Holiday OT (${(adj.hourlyHolidayOtHours || 0).toFixed(2)}h)`, amt: adj.hourlyHolidayOtPay || 0 });
+                    }
+                    if ((adj.manualPaidLeaveAddition || 0) > 0) {
+                      earnList.push({ label: 'Approved Paid Leave Addition', amt: adj.manualPaidLeaveAddition || 0 });
+                    }
+                    if ((adj.manualAllowanceAddition || adj.otherAllowance || 0) > 0) {
+                      earnList.push({ label: 'Manual Allowances', amt: adj.manualAllowanceAddition || adj.otherAllowance || 0 });
+                    }
+                    if ((adj.minWageAdjustmentAmount || 0) > 0) {
+                      earnList.push({ label: 'Minimum Wage Adjustment', amt: adj.minWageAdjustmentAmount || 0 });
+                    }
+                  } else {
+                    earnList.push({ label: 'Basic Salary', amt: adj.basicSalary || selectedEmpPayslip.basicSalary || 0 });
+                    if (adj.housingAllowance > 0) earnList.push({ label: 'Housing Allowance', amt: adj.housingAllowance });
+                    if (adj.foodAllowance > 0) earnList.push({ label: 'Food Allowance', amt: adj.foodAllowance });
+                    if (adj.transportAllowance > 0) earnList.push({ label: 'Transport Allowance', amt: adj.transportAllowance });
+                    if (adj.otherAllowance > 0) earnList.push({ label: 'Other Allowance', amt: adj.otherAllowance });
+                    if (fixedOtEarned > 0) earnList.push({ label: 'Fixed Overtime Allowance', amt: fixedOtEarned });
+                    if (normalOtAmt > 0) earnList.push({ label: `Normal OT (${nOtHrs} hrs)`, amt: normalOtAmt });
+                    if (specialOtAmt > 0) earnList.push({ label: `Holiday / Special OT (${hOtHrs} hrs)`, amt: specialOtAmt });
+                    if (adj.otAmount > 0 && normalOtAmt === 0 && specialOtAmt === 0 && fixedOtEarned === 0) {
+                      earnList.push({ label: 'Overtime Pay', amt: adj.otAmount });
+                    }
+                    if (adj.arrearsAmount > 0) earnList.push({ label: 'Bonus / Arrears', amt: adj.arrearsAmount });
                   }
-                  if (adj.arrearsAmount > 0) earnList.push({ label: 'Bonus / Arrears', amt: adj.arrearsAmount });
 
                   const dedList: { label: string; amt: number }[] = [];
                   if (adj.unpaidDeduction > 0) dedList.push({ label: `Absent / Unpaid (${absDays}d)`, amt: adj.unpaidDeduction });
@@ -6459,33 +6513,109 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ setActiveTab }) => {
 
                   return (
                     <>
-                      {/* Attendance Table */}
+                      {/* Attendance / Working Hours Table */}
                       <div className="border border-black overflow-hidden mt-1">
                         <table className="w-full text-center text-[10px] border-collapse">
                           <thead>
-                            <tr className="border-b border-black font-bold bg-white text-black">
-                              <th className="border-r border-black p-1 font-bold">Total Days</th>
-                              <th className="border-r border-black p-1 font-bold">Days Present</th>
-                              <th className="border-r border-black p-1 font-bold">Absent</th>
-                              <th className="border-r border-black p-1 font-bold">Normal OT</th>
-                              <th className="border-r border-black p-1 font-bold">Bonus Hours</th>
-                              <th className="border-r border-black p-1 font-bold">Holiday OT</th>
-                              <th className="p-1 font-bold">Incentive OT</th>
-                            </tr>
+                            {isHourlyPreview ? (
+                              <tr className="border-b border-black font-bold bg-white text-black">
+                                <th className="border-r border-black p-1 font-bold">Days Worked</th>
+                                <th className="border-r border-black p-1 font-bold">Normal Hrs</th>
+                                <th className="border-r border-black p-1 font-bold">Normal OT</th>
+                                <th className="border-r border-black p-1 font-bold">Night OT</th>
+                                <th className="border-r border-black p-1 font-bold">Friday OT</th>
+                                <th className="border-r border-black p-1 font-bold">Holiday OT</th>
+                                <th className="p-1 font-bold">Total Hours</th>
+                              </tr>
+                            ) : (
+                              <tr className="border-b border-black font-bold bg-white text-black">
+                                <th className="border-r border-black p-1 font-bold">Total Days</th>
+                                <th className="border-r border-black p-1 font-bold">Days Present</th>
+                                <th className="border-r border-black p-1 font-bold">Absent</th>
+                                <th className="border-r border-black p-1 font-bold">Normal OT</th>
+                                <th className="border-r border-black p-1 font-bold">Bonus Hours</th>
+                                <th className="border-r border-black p-1 font-bold">Holiday OT</th>
+                                <th className="p-1 font-bold">Incentive OT</th>
+                              </tr>
+                            )}
                           </thead>
                           <tbody>
-                            <tr className="font-semibold text-black">
-                              <td className="border-r border-black p-1">{totalDays}</td>
-                              <td className="border-r border-black p-1">{daysPres}</td>
-                              <td className="border-r border-black p-1">{absDays}</td>
-                              <td className="border-r border-black p-1">{nOtHrs}</td>
-                              <td className="border-r border-black p-1">{bHrs}</td>
-                              <td className="border-r border-black p-1">{hOtHrs}</td>
-                              <td className="p-1">{iOtHrs}</td>
-                            </tr>
+                            {isHourlyPreview ? (
+                              <tr className="font-semibold text-black">
+                                <td className="border-r border-black p-1">{daysPres}</td>
+                                <td className="border-r border-black p-1">{(adj.hourlyNormalHours || 0).toFixed(2)}</td>
+                                <td className="border-r border-black p-1">{(adj.hourlyNormalOtHours || 0).toFixed(2)}</td>
+                                <td className="border-r border-black p-1">{(adj.hourlyNightOtHours || 0).toFixed(2)}</td>
+                                <td className="border-r border-black p-1">{(adj.hourlyFridayOtHours || 0).toFixed(2)}</td>
+                                <td className="border-r border-black p-1">{(adj.hourlyHolidayOtHours || 0).toFixed(2)}</td>
+                                <td className="p-1 font-bold">{totalHourlySum.toFixed(2)}</td>
+                              </tr>
+                            ) : (
+                              <tr className="font-semibold text-black">
+                                <td className="border-r border-black p-1">{totalDays}</td>
+                                <td className="border-r border-black p-1">{daysPres}</td>
+                                <td className="border-r border-black p-1">{absDays}</td>
+                                <td className="border-r border-black p-1">{nOtHrs}</td>
+                                <td className="border-r border-black p-1">{bHrs}</td>
+                                <td className="border-r border-black p-1">{hOtHrs}</td>
+                                <td className="p-1">{iOtHrs}</td>
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
+
+                      {/* Client / Site Working Hours Breakdown (Hourly employees) */}
+                      {isHourlyPreview && clientSiteRows.length > 0 && (
+                        <div className="mt-1">
+                          <div className="text-[10px] font-bold text-black mb-0.5">
+                            Working Hours by Client / Site{clientSiteRows.length > 1 ? ` (${clientSiteRows.length} assignments)` : ''} :
+                          </div>
+                          <div className="border border-black overflow-hidden">
+                            <table className="w-full text-[9.5px] border-collapse">
+                              <thead>
+                                <tr className="border-b border-black font-bold bg-white text-black">
+                                  <th className="border-r border-black p-1 text-left">Client / Project</th>
+                                  <th className="border-r border-black p-1 text-left">Site</th>
+                                  <th className="border-r border-black p-1 text-center">Days</th>
+                                  <th className="border-r border-black p-1 text-right">Normal</th>
+                                  <th className="border-r border-black p-1 text-right">Norm OT</th>
+                                  <th className="border-r border-black p-1 text-right">Spec OT</th>
+                                  <th className="border-r border-black p-1 text-right">Total Hrs</th>
+                                  <th className="p-1 text-right">Amount (QAR)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {clientSiteRows.map((row, idx) => {
+                                  const specOt = (row.nightOtHours || 0) + (row.fridayOtHours || 0) + (row.holidayOtHours || 0);
+                                  return (
+                                    <tr key={`${row.clientId}_${row.siteId || row.siteName}_${idx}`} className="border-b border-black/30 last:border-b-0 text-black">
+                                      <td className="border-r border-black p-1 text-left">{row.clientName}</td>
+                                      <td className="border-r border-black p-1 text-left">{row.siteName || '-'}</td>
+                                      <td className="border-r border-black p-1 text-center">{row.workedDays}</td>
+                                      <td className="border-r border-black p-1 text-right">{(row.normalHours || 0).toFixed(2)}</td>
+                                      <td className="border-r border-black p-1 text-right">{(row.normalOtHours || 0).toFixed(2)}</td>
+                                      <td className="border-r border-black p-1 text-right">{specOt.toFixed(2)}</td>
+                                      <td className="border-r border-black p-1 text-right font-bold">{(row.totalHours || 0).toFixed(2)}</td>
+                                      <td className="p-1 text-right">{(row.totalPayQAR || 0).toFixed(2)}</td>
+                                    </tr>
+                                  );
+                                })}
+                                {clientSiteRows.length > 1 && (
+                                  <tr className="border-t border-black font-bold bg-slate-100 text-black">
+                                    <td colSpan={3} className="border-r border-black p-1 text-left">Total Across All Clients / Sites</td>
+                                    <td className="border-r border-black p-1 text-right">{clientSiteRows.reduce((s, r) => s + (r.normalHours || 0), 0).toFixed(2)}</td>
+                                    <td className="border-r border-black p-1 text-right">{clientSiteRows.reduce((s, r) => s + (r.normalOtHours || 0), 0).toFixed(2)}</td>
+                                    <td className="border-r border-black p-1 text-right">{clientSiteRows.reduce((s, r) => s + (r.nightOtHours || 0) + (r.fridayOtHours || 0) + (r.holidayOtHours || 0), 0).toFixed(2)}</td>
+                                    <td className="border-r border-black p-1 text-right">{clientSiteRows.reduce((s, r) => s + (r.totalHours || 0), 0).toFixed(2)}</td>
+                                    <td className="p-1 text-right">{clientSiteRows.reduce((s, r) => s + (r.totalPayQAR || 0), 0).toFixed(2)}</td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Earnings & Deductions Table */}
                       <div className="border border-black overflow-hidden mt-1">

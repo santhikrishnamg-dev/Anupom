@@ -596,6 +596,7 @@ interface HRContextType {
   roleModulePermissions: Record<UserRole, string[]>;
   updateRoleModulePermissions: (role: UserRole, modules: string[]) => void;
   roleModuleAccessLevels: Record<UserRole, Record<string, ModuleAccessLevel>>;
+  roleSubModuleAccessLevels: Partial<Record<UserRole, Record<string, ModuleAccessLevel>>>;
   updateRoleModuleAccessLevels: (role: UserRole, moduleAccess: Record<string, ModuleAccessLevel>, subModuleAccess?: Record<string, ModuleAccessLevel>, unlockedSalaryModules?: string[]) => void;
   roleSalaryUnlocks: RoleSalaryUnlocks;
   updateRoleSalaryUnlocks: (role: UserRole, moduleIds: string[]) => void;
@@ -11090,8 +11091,15 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // Super Admin Explicit Salary Confidentiality Unlocks (per role & module/sub-module IDs)
   const ROLE_SALARY_UNLOCKS_STORAGE_KEY = 'anupom_role_salary_unlocks_v1';
+  const ROLE_SUBMODULE_ACCESS_STORAGE_KEY = 'anupom_role_submodule_access_levels_v1';
   const SALARY_UNLOCKS_DOC_ID = 'salary_unlocks_registry';
-  const LEGACY_RESERVED_SALARY_UNLOCKS_IDS = new Set(['__salary_unlocks__', 'sys_salary_unlocks', SALARY_UNLOCKS_DOC_ID]);
+  const SUBMODULE_ACCESS_DOC_ID = 'role_submodule_access_registry';
+  const LEGACY_RESERVED_SALARY_UNLOCKS_IDS = new Set([
+    '__salary_unlocks__',
+    'sys_salary_unlocks',
+    SALARY_UNLOCKS_DOC_ID,
+    SUBMODULE_ACCESS_DOC_ID,
+  ]);
   const [roleSalaryUnlocks, setRoleSalaryUnlocks] = useState<RoleSalaryUnlocks>(() => {
     try {
       const saved = localStorage.getItem(ROLE_SALARY_UNLOCKS_STORAGE_KEY);
@@ -11161,6 +11169,19 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     return DEFAULT_ROLE_ACCESS_LEVELS;
   });
 
+  const [roleSubModuleAccessLevels, setRoleSubModuleAccessLevels] = useState<Partial<Record<UserRole, Record<string, ModuleAccessLevel>>>>(() => {
+    try {
+      const saved = localStorage.getItem(ROLE_SUBMODULE_ACCESS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return parsed as Partial<Record<UserRole, Record<string, ModuleAccessLevel>>>;
+        }
+      }
+    } catch {}
+    return {};
+  });
+
   const updateRoleModuleAccessLevels = (
     role: UserRole, 
     moduleAccess: Record<string, ModuleAccessLevel>, 
@@ -11195,6 +11216,29 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       } catch {}
       return updated;
     });
+
+    if (subModuleAccess !== undefined) {
+      const sanitizedSubAccess: Record<string, ModuleAccessLevel> = { ...subModuleAccess };
+      if (!actorIsSuperAdmin && !canViewSalary(role)) {
+        Object.keys(sanitizedSubAccess).forEach(subId => {
+          if (SALARY_CONFIDENTIAL_SUBMODULE_IDS.has(subId) && !effectiveUnlocks.includes(subId)) {
+            sanitizedSubAccess[subId] = 'none';
+          }
+        });
+      }
+      setRoleSubModuleAccessLevels(prev => {
+        const updated: Partial<Record<UserRole, Record<string, ModuleAccessLevel>>> = { ...prev };
+        if (Object.keys(sanitizedSubAccess).length === 0) {
+          delete updated[role];
+        } else {
+          updated[role] = sanitizedSubAccess;
+        }
+        try {
+          safeLocalStorageSet(ROLE_SUBMODULE_ACCESS_STORAGE_KEY, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+    }
 
     // Keep legacy roleModulePermissions in sync (list of top-level modules with 'view' or 'edit')
     const topLevelIds = new Set(SYSTEM_MODULES.map(m => m.id));
@@ -11241,8 +11285,14 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (hasAnySalaryUnlocks) {
       out[SALARY_UNLOCKS_DOC_ID] = roleSalaryUnlocks;
     }
+    const hasAnySubModuleAccess = Object.values(roleSubModuleAccessLevels || {}).some(
+      map => map && typeof map === 'object' && Object.keys(map).length > 0
+    );
+    if (hasAnySubModuleAccess) {
+      out[SUBMODULE_ACCESS_DOC_ID] = roleSubModuleAccessLevels;
+    }
     return out;
-  }, [roleModuleAccessLevels, roleSalaryUnlocks]);
+  }, [roleModuleAccessLevels, roleSalaryUnlocks, roleSubModuleAccessLevels]);
   useRecordMapSync<any>({
     col: 'role_access_levels',
     map: customRoleAccess,
@@ -11259,6 +11309,26 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       setRoleSalaryUnlocks(cleanUnlocks);
       safeLocalStorageSet(ROLE_SALARY_UNLOCKS_STORAGE_KEY, JSON.stringify(cleanUnlocks));
+
+      const rawSubAccess = next?.[SUBMODULE_ACCESS_DOC_ID];
+      const cleanSubAccess: Partial<Record<UserRole, Record<string, ModuleAccessLevel>>> = {};
+      if (rawSubAccess && typeof rawSubAccess === 'object') {
+        Object.entries(rawSubAccess).forEach(([roleKey, val]) => {
+          if (val && typeof val === 'object' && !Array.isArray(val)) {
+            const roleSubMap: Record<string, ModuleAccessLevel> = {};
+            Object.entries(val as Record<string, unknown>).forEach(([subId, lvl]) => {
+              if (lvl === 'none' || lvl === 'view' || lvl === 'edit') {
+                roleSubMap[subId] = lvl;
+              }
+            });
+            if (Object.keys(roleSubMap).length > 0) {
+              cleanSubAccess[roleKey as UserRole] = roleSubMap;
+            }
+          }
+        });
+      }
+      setRoleSubModuleAccessLevels(cleanSubAccess);
+      safeLocalStorageSet(ROLE_SUBMODULE_ACCESS_STORAGE_KEY, JSON.stringify(cleanSubAccess));
 
       const cleanAccessNext: Record<string, Record<string, ModuleAccessLevel>> = {};
       Object.entries(next || {}).forEach(([k, v]) => {
@@ -11520,6 +11590,10 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (parentAccess === 'none') {
       return 'none';
     }
+    const explicitRoleSub = roleSubModuleAccessLevels[role]?.[subModuleId];
+    if (explicitRoleSub !== undefined) {
+      return explicitRoleSub;
+    }
     const subDefault = DEFAULT_ROLE_SUBMODULE_ACCESS_LEVELS[role]?.[subModuleId];
     if (subDefault !== undefined) {
       if (parentAccess === 'view' && subDefault === 'edit' && subModuleId !== 'acc-rules') {
@@ -11528,7 +11602,7 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return subDefault;
     }
     return parentAccess;
-  }, [currentUser, currentRole, isSalaryModuleUnlockedFor, getUserModuleAccess]);
+  }, [currentUser, currentRole, roleSubModuleAccessLevels, isSalaryModuleUnlockedFor, getUserModuleAccess]);
 
   const canUserViewModule = useCallback((
     moduleId: string, 
@@ -24228,6 +24302,7 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         roleModulePermissions,
         updateRoleModulePermissions,
         roleModuleAccessLevels,
+        roleSubModuleAccessLevels,
         updateRoleModuleAccessLevels,
         roleSalaryUnlocks,
         updateRoleSalaryUnlocks,
@@ -24679,6 +24754,7 @@ export const HRProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         externalUsers,
         roleModulePermissions,
         roleModuleAccessLevels,
+        roleSubModuleAccessLevels,
         roleSalaryUnlocks,
         updateRoleSalaryUnlocks,
         isSalaryModuleUnlockedFor,

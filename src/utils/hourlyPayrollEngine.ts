@@ -15,6 +15,7 @@
 import type { Employee, LoanRecord, PayrollAdjustmentRecord } from '../types';
 import type {
   EmployeeRateHistoryRecord,
+  HourlyPayrollClientSiteBreakdown,
   HourlyPayrollException,
   HourlyPayrollManualAdditions,
   HourlyPayrollRateBucket,
@@ -243,6 +244,10 @@ export function calculateHourlyEmployeePayroll(params: {
   const missingDates: string[] = [];
   const rateSet = new Set<number>();
   const bucketMap = new Map<string, HourlyPayrollRateBucket>();
+  const clientSiteMap = new Map<
+    string,
+    HourlyPayrollClientSiteBreakdown & { dateSet: Set<string> }
+  >();
 
   let normalHours = 0;
   let normalPay = 0;
@@ -330,6 +335,51 @@ export function calculateHourlyEmployeePayroll(params: {
         holidayOtPay: hP,
         totalHours: totalLineHrs,
         totalPay: roundQAR(nP + noP + niP + fP + hP),
+      });
+    }
+
+    const lineClientId = (line.clientId || approvedSheet.primaryClientId || employee.clientId || '').trim();
+    const lineClientName = (
+      line.clientName ||
+      approvedSheet.primaryClientName ||
+      employee.clientName ||
+      'Unassigned Client'
+    ).trim();
+    const lineSiteId = (line.siteId || approvedSheet.primarySiteId || employee.siteId || '').trim() || undefined;
+    const lineSiteName = (
+      line.siteName ||
+      approvedSheet.primarySiteName ||
+      employee.siteName ||
+      '-'
+    ).trim();
+    const csKey = `${lineClientId || '__unassigned__'}__${lineSiteId || lineSiteName.toLowerCase()}`;
+    const linePay = roundQAR(nP + noP + niP + fP + hP);
+    const prevCs = clientSiteMap.get(csKey);
+    if (prevCs) {
+      prevCs.dateSet.add(line.date);
+      prevCs.workedDays = prevCs.dateSet.size;
+      prevCs.normalHours = roundHours(prevCs.normalHours + nH);
+      prevCs.normalOtHours = roundHours(prevCs.normalOtHours + noH);
+      prevCs.nightOtHours = roundHours(prevCs.nightOtHours + niH);
+      prevCs.fridayOtHours = roundHours(prevCs.fridayOtHours + fH);
+      prevCs.holidayOtHours = roundHours(prevCs.holidayOtHours + hH);
+      prevCs.totalHours = roundHours(prevCs.totalHours + totalLineHrs);
+      prevCs.totalPayQAR = roundQAR(prevCs.totalPayQAR + linePay);
+    } else {
+      clientSiteMap.set(csKey, {
+        clientId: lineClientId,
+        clientName: lineClientName,
+        siteId: lineSiteId,
+        siteName: lineSiteName,
+        dateSet: new Set([line.date]),
+        workedDays: 1,
+        normalHours: nH,
+        normalOtHours: noH,
+        nightOtHours: niH,
+        fridayOtHours: fH,
+        holidayOtHours: hH,
+        totalHours: totalLineHrs,
+        totalPayQAR: linePay,
       });
     }
   }
@@ -424,6 +474,9 @@ export function calculateHourlyEmployeePayroll(params: {
       belowMinimumWage,
       minWageShortfallQAR,
       dailyBuckets: Array.from(bucketMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+      clientSiteBreakdown: Array.from(clientSiteMap.values())
+        .map(({ dateSet: _ds, ...rest }) => rest)
+        .sort((a, b) => a.clientName.localeCompare(b.clientName) || a.siteName.localeCompare(b.siteName)),
     },
   };
 }
@@ -523,6 +576,7 @@ export function mapHourlyResultToAdjustmentRecord(params: {
     hourlyHolidayOtHours: result.holidayOtHours,
     hourlyHolidayOtPay: result.holidayOtPay,
     hourlyTotalHours: result.totalHours,
+    hourlyClientSiteBreakdown: result.clientSiteBreakdown,
     manualPaidLeaveAddition: result.manualAdditions.approvedPaidLeave,
     manualAllowanceAddition: result.manualAdditions.allowances,
     minWageAdjustmentAmount: result.manualAdditions.minWageAdjustment,

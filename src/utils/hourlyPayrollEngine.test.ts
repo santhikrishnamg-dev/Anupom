@@ -353,3 +353,86 @@ test('mapHourlyResultToAdjustmentRecord preserves loans, deductions, manual addi
   assert.equal(adj.housingAllowance, 0);
   assert.equal(adj.foodAllowance, 0);
 });
+
+test('Hourly payroll aggregates clientSiteBreakdown separately across multiple clients/sites and payslip HTML renders both', async () => {
+  const { generateIndividualPayslipHTML } = await import('./payslipGenerator');
+  const emp = makeEmployee({ salaryHourlyRate: 15, name: 'Tariq Multi Site', empNo: '3001' });
+  const ts = makeTimesheet({
+    lines: [
+      {
+        id: 'l1', date: '2026-12-01', dayLabel: 'Tue', dayType: 'Regular',
+        clientId: 'c1', clientName: 'Client-1', siteId: 's1', siteName: 'Lusail Site',
+        breakHours: 1, totalHours: 10, normalHours: 8, normalOtHours: 2,
+        nightOtHours: 0, fridayOtHours: 0, holidayOtHours: 0, attendanceFlag: 'Work',
+      },
+      {
+        id: 'l2', date: '2026-12-02', dayLabel: 'Wed', dayType: 'Regular',
+        clientId: 'c2', clientName: 'Client-2', siteId: 's2', siteName: 'Raslaffan',
+        breakHours: 1, totalHours: 8, normalHours: 8, normalOtHours: 0,
+        nightOtHours: 0, fridayOtHours: 0, holidayOtHours: 0, attendanceFlag: 'Work',
+      },
+      {
+        id: 'l3', date: '2026-12-04', dayLabel: 'Fri', dayType: 'Friday',
+        clientId: 'c2', clientName: 'Client-2', siteId: 's2', siteName: 'Raslaffan',
+        breakHours: 0, totalHours: 4, normalHours: 0, normalOtHours: 0,
+        nightOtHours: 0, fridayOtHours: 4, holidayOtHours: 0, attendanceFlag: 'Work',
+      },
+    ],
+  });
+
+  const out = calculateHourlyEmployeePayroll({
+    employee: emp,
+    periodKey: '2026-12',
+    timesheets: [ts],
+    rateHistory: [],
+  });
+
+  assert.equal(out.ok, true);
+  if (!out.ok) return;
+  assert.equal(out.result.clientSiteBreakdown.length, 2);
+
+  const c1 = out.result.clientSiteBreakdown.find(b => b.clientId === 'c1')!;
+  const c2 = out.result.clientSiteBreakdown.find(b => b.clientId === 'c2')!;
+  assert.equal(c1.workedDays, 1);
+  assert.equal(c1.normalHours, 8);
+  assert.equal(c1.normalOtHours, 2);
+  assert.equal(c1.totalHours, 10);
+  assert.equal(c1.totalPayQAR, 8 * 15 + 2 * 15 * 1.25); // 157.5
+
+  assert.equal(c2.workedDays, 2);
+  assert.equal(c2.normalHours, 8);
+  assert.equal(c2.fridayOtHours, 4);
+  assert.equal(c2.totalHours, 12);
+  assert.equal(c2.totalPayQAR, 8 * 15 + 4 * 15 * 1.5); // 210
+
+  const adj = mapHourlyResultToAdjustmentRecord({
+    employee: emp,
+    month: 'December',
+    year: 2026,
+    result: out.result,
+  });
+  assert.equal(adj.hourlyClientSiteBreakdown?.length, 2);
+
+  const html = generateIndividualPayslipHTML(
+    {
+      emp,
+      adj,
+      allowances: 0,
+      deductions: 0,
+      netPay: adj.netSalary || 0,
+    },
+    { name: 'ANUPOM TRADING & CONTRACTING COMPANY', crNumber: '12345', address: 'Doha' } as any,
+    'December',
+    2026
+  );
+  assert.ok(html.includes('Working Hours by Client / Site (2 assignments)'));
+  assert.ok(html.includes('Client-1'));
+  assert.ok(html.includes('Lusail Site'));
+  assert.ok(html.includes('Client-2'));
+  assert.ok(html.includes('Raslaffan'));
+  assert.ok(html.includes('Total Across All Clients / Sites'));
+  assert.ok(html.includes('22.00'));
+  assert.ok(html.includes('157.50'));
+  assert.ok(html.includes('210.00'));
+});
+

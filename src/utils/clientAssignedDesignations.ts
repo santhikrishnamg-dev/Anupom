@@ -18,6 +18,7 @@ import {
   roundMoney2,
 } from './clientRegisterUtils';
 import { getQatarTodayISO } from './qatarDateMoney';
+import { isEmployeeActiveForDirectory } from './monthlyInvoiceEngine';
 
 export interface AssignedDesignationSummary {
   key: string; // normalized lowercase key
@@ -93,7 +94,8 @@ export function collectClientAssignedDesignations(params: {
     asOfDate = getQatarTodayISO(),
   } = params;
 
-  const empMap = new Map(employees.map(e => [e.id, e]));
+  const activeEmployees = employees.filter(isEmployeeActiveForDirectory);
+  const empMap = new Map(activeEmployees.map(e => [e.id, e]));
   const siteNameById = new Map(sites.map(s => [s.id, s.name]));
 
   type Bucket = {
@@ -146,8 +148,8 @@ export function collectClientAssignedDesignations(params: {
     else bucket.hasAssignmentSource = true;
   };
 
-  // 1. From Employee Register
-  for (const emp of employees) {
+  // 1. From Employee Register (currently active employees only)
+  for (const emp of activeEmployees) {
     if (!matchesClient(emp.clientId, emp.clientName, client)) continue;
     const effDesig = (emp.billingDesignation || emp.designation || '').trim();
     if (!effDesig) continue;
@@ -161,11 +163,12 @@ export function collectClientAssignedDesignations(params: {
     });
   }
 
-  // 2. From dated Employee Assignments
+  // 2. From dated Employee Assignments (currently active employees only)
   for (const asgn of assignments) {
     if (!matchesClient(asgn.clientId, asgn.clientName, client)) continue;
     const emp = empMap.get(asgn.employeeId);
-    const effDesig = (asgn.billingDesignation || emp?.billingDesignation || emp?.designation || '').trim();
+    if (!emp) continue;
+    const effDesig = (asgn.billingDesignation || emp.billingDesignation || emp.designation || '').trim();
     if (!effDesig) continue;
     addEntry({
       designationRaw: effDesig,

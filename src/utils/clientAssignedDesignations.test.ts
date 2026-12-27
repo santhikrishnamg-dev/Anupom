@@ -63,6 +63,17 @@ const employees: Employee[] = [
     siteName: 'Lusail Site',
     status: 'Active',
   } as unknown as Employee,
+  {
+    id: 'e3',
+    empNo: '2008',
+    name: 'Zain Ali',
+    designation: 'Foreman',
+    clientId: 'cli-1',
+    clientName: 'Client-1',
+    siteId: 'site-1',
+    siteName: 'Lusail Site',
+    status: 'Active',
+  } as unknown as Employee,
 ];
 
 const assignments: EmployeeAssignmentRecord[] = [
@@ -325,3 +336,76 @@ test('monthlyInvoiceEngine honors dated assignment billingDesignation and reject
   assert.equal(resOk.drafts[0].grossTotalQAR, 240);
   assert.equal(resOk.drafts[0].lines[0].billingDesignation, 'FOREMAN');
 });
+
+test('collectClientAssignedDesignations excludes deleted and inactive employees even with Client 2 assignments', () => {
+  const client2: ClientRecord = {
+    id: 'cli-2',
+    code: 'ATC-CL-002',
+    name: 'Client-2',
+    type: 'Client',
+    paymentTermsDays: 30,
+    status: 'Active',
+    createdAt: '',
+    createdBy: '',
+    updatedAt: '',
+    updatedBy: '',
+  };
+  const activeEmp: Employee = {
+    ...employees[0],
+    id: 'emp-c2-active',
+    empNo: '2020',
+    name: 'Active Worker',
+    designation: 'MASON',
+    billingDesignation: 'MASON',
+    clientId: 'cli-2',
+    clientName: 'Client-2',
+    status: 'Active',
+  };
+  const deletedEmp: Employee = {
+    ...employees[0],
+    id: 'emp-c2-deleted',
+    empNo: '2099',
+    name: 'Deleted Worker',
+    designation: 'SCARFFOLDER',
+    billingDesignation: 'SCARFFOLDER',
+    clientId: 'cli-2',
+    clientName: 'Client-2',
+    status: 'Active',
+    ...({ _deleted: true } as Record<string, unknown>),
+  };
+  const inactiveEmp: Employee = {
+    ...employees[0],
+    id: 'emp-c2-inactive',
+    empNo: '2098',
+    name: 'Resigned Worker',
+    designation: 'PAINTER',
+    billingDesignation: 'PAINTER',
+    clientId: 'cli-2',
+    clientName: 'Client-2',
+    status: 'Resigned',
+  };
+  const staleDeletedAsgn: EmployeeAssignmentRecord = {
+    id: 'asgn-del',
+    employeeId: 'emp-c2-deleted',
+    empNo: '2099',
+    employeeName: 'Deleted Worker',
+    clientId: 'cli-2',
+    clientName: 'Client-2',
+    billingDesignation: 'SCARFFOLDER',
+    fromDate: '2026-01-01',
+    createdAt: '',
+    createdBy: '',
+  };
+
+  const rows = collectClientAssignedDesignations({
+    client: client2,
+    employees: [activeEmp, deletedEmp, inactiveEmp],
+    assignments: [staleDeletedAsgn],
+    rates: [],
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].designation, 'MASON');
+  assert.equal(rows[0].employeeCount, 1);
+  assert.deepEqual(rows[0].empIds, ['emp-c2-active']);
+});
+

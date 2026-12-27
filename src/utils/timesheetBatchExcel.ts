@@ -12,9 +12,9 @@ import type { ClientSiteRecord, TimesheetRecord } from '../types/operationsTypes
 import { DEFAULT_COMPANY_NAME_EN } from './companyBrandSync';
 import {
   buildConsolidatedTimesheetGroups,
-  buildIndividualTimesheetMatrix,
   buildTimesheetExportFilename,
 } from './timesheetMatrixBuilder';
+import { renderIndividualTimesheetExcelSheet } from './timesheetIndividualExcelSheet';
 import type { BatchProgressCallback } from './timesheetPdfExporter';
 
 export interface BatchExcelExportOptions {
@@ -285,85 +285,19 @@ export async function exportTimesheetsBatchExcel(options: BatchExcelExportOption
     }
   }
 
-  // 3) One Sheet per Employee (Horizontal A1 Matrix)
+  // 3) One Sheet per Employee (Exact PDF-Style A1 Horizontal Matrix)
   for (let i = 0; i < sheets.length; i++) {
     const s = sheets[i];
     onProgress?.(i + 1, sheets.length, `Sheet: #${s.empNo} ${s.employeeName}`);
     const emp = employeesById?.get(s.employeeId);
-    const matrix = buildIndividualTimesheetMatrix(s, {
+    const tabName = makeUniqueSheetName(`${s.empNo}_${s.employeeName}`, usedNames);
+    const ws = wb.addWorksheet(tabName);
+    renderIndividualTimesheetExcelSheet(ws, s, {
+      companyName,
       filterClientId: options.filterClientId,
       employee: emp,
       sites,
     });
-
-    const tabName = makeUniqueSheetName(`${s.empNo}_${s.employeeName}`, usedNames);
-    const ws = wb.addWorksheet(tabName);
-    ws.pageSetup = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
-
-    ws.addRow([`${companyName} — Employee Monthly Time Sheet`]).font = { bold: true, size: 13 };
-    ws.addRow([
-      `Client: ${matrix.clientName}`,
-      `Project: ${matrix.projectName}`,
-      `Location: ${matrix.location}`,
-      `Period: ${matrix.periodDisplay}`,
-    ]);
-    ws.addRow([
-      `Emp No: ${s.empNo}`,
-      `Name: ${s.employeeName}`,
-      `QID: ${s.qid || '-'}`,
-      `Dept: ${matrix.department}`,
-      `Designation: ${matrix.designation}`,
-    ]);
-    ws.addRow([]);
-
-    const headerVals = [
-      'Type Hours',
-      ...matrix.dateColumns.map(c => `${c.dayNum}\n${c.dayShort}`),
-      'TOTAL',
-    ];
-    const hdr = ws.addRow(headerVals);
-    hdr.height = 28;
-    hdr.eachCell((cell, cIdx) => {
-      const isFri = cIdx >= 2 && cIdx < 2 + matrix.dateColumns.length && matrix.dateColumns[cIdx - 2].isFriday;
-      cell.fill = isFri ? FRIDAY_FILL : HEADER_FILL;
-      cell.font = { bold: true, size: 9, color: { argb: isFri ? 'FF0F172A' : 'FFFFFFFF' } };
-      cell.border = THIN_BORDER;
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    });
-
-    for (const mr of matrix.rows) {
-      const isTotal = mr.key === 'total';
-      const vals = [
-        mr.label,
-        ...mr.cells.map(v => (v !== '' && !Number.isNaN(Number(v)) ? Number(v) : v)),
-        mr.totalValue,
-      ];
-      const row = ws.addRow(vals);
-      row.eachCell((cell, cIdx) => {
-        const isFri = cIdx >= 2 && cIdx < 2 + matrix.dateColumns.length && matrix.dateColumns[cIdx - 2].isFriday;
-        if (isTotal) {
-          cell.fill = SUBHEADER_FILL;
-          cell.font = { bold: true };
-        } else if (isFri) {
-          cell.fill = FRIDAY_FILL;
-        }
-        cell.border = THIN_BORDER;
-        if (cIdx >= 2) cell.alignment = { horizontal: 'center' };
-      });
-    }
-
-    ws.addRow([]);
-    ws.addRow([
-      `Regular Hours: ${matrix.regularTotal.toFixed(2)}`,
-      `Total OT: ${matrix.totalOt.toFixed(2)}`,
-      `Total: ${matrix.grandTotal.toFixed(2)}`,
-    ]).font = { bold: true };
-
-    ws.getColumn(1).width = 20;
-    for (let c = 2; c <= matrix.dateColumns.length + 1; c++) {
-      ws.getColumn(c).width = 5.5;
-    }
-    ws.getColumn(matrix.dateColumns.length + 2).width = 11;
   }
 
   const first = sheets[0];

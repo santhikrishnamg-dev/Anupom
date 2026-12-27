@@ -24,6 +24,7 @@ import type {
   MonthlyInvoiceOtherChargeLine,
   MonthlyInvoiceRecord,
   MonthlyInvoiceSiteSubtotal,
+  MonthlyInvoiceTimesheetEntry,
   OtherChargeRateRecord,
   TimesheetRecord,
 } from '../types/operationsTypes';
@@ -36,7 +37,7 @@ import { roundHours, formatPerformancePeriodLabel } from './timesheetEngine';
 import { isClientApprovedForInvoicing } from './timesheetWorkflow';
 import { resolveEmployeeHourlyRateOnDate } from './hourlyPayrollEngine';
 import { isOtherChargeAlreadyBilled } from './invoiceItemBuilder';
-import { addDaysISO, getQatarTodayISO } from './qatarDateMoney';
+import { addDaysISO, diffDaysISO, getQatarTodayISO } from './qatarDateMoney';
 
 /**
  * Identifies open-ended (no toDate) employee_assignments rows whose clientId disagrees
@@ -547,6 +548,7 @@ export function buildMonthlyInvoiceDrafts(params: BuildMonthlyInvoicesParams): {
   // Per-bucket accumulator (clientId OR clientId__siteId)
   const bucketMeta = new Map<string, { clientId: string; siteId?: string; siteName?: string }>();
   const linesByBucket = new Map<string, Map<string, MonthlyInvoiceEmployeeLine>>();
+  const attachedTsByBucket = new Map<string, MonthlyInvoiceTimesheetEntry[]>();
   const exceptionsByBucket = new Map<string, MonthlyInvoiceException[]>();
   const allExceptions: MonthlyInvoiceException[] = [];
 
@@ -855,6 +857,29 @@ export function buildMonthlyInvoiceDrafts(params: BuildMonthlyInvoicesParams): {
           estimatedWageCostQAR: wageCost,
         });
       }
+
+      // Attach exact daily working-hour entry strictly for this client/project invoice
+      const bucketTs = attachedTsByBucket.get(bKey) || [];
+      bucketTs.push({
+        employeeId: ts.employeeId,
+        empNo: ts.empNo,
+        employeeName: ts.employeeName,
+        qid: ts.qid || emp?.qid || undefined,
+        billingDesignation: effectiveDesig || billingDesignation,
+        siteId: sId || '__general__',
+        siteName,
+        date: line.date,
+        dayLabel: line.dayLabel || '',
+        dayType: line.dayType,
+        normalHours: nH,
+        normalOtHours: noH,
+        nightOtHours: niH,
+        fridayOtHours: fH,
+        holidayOtHours: hH,
+        totalHours: totalHrs,
+        remarks: line.remarks || undefined,
+      });
+      attachedTsByBucket.set(bKey, bucketTs);
     }
   }
 
@@ -976,6 +1001,12 @@ export function buildMonthlyInvoiceDrafts(params: BuildMonthlyInvoicesParams): {
       dueDate,
       paymentTermsDays,
       lines,
+      attachedTimesheetEntries: (attachedTsByBucket.get(bKey) || []).sort((a, b) =>
+        a.employeeName.localeCompare(b.employeeName) ||
+        a.empNo.localeCompare(b.empNo) ||
+        a.date.localeCompare(b.date) ||
+        a.siteName.localeCompare(b.siteName)
+      ),
       otherChargeLines: ocLines,
       subtotalOtherChargesQAR: totals.subtotalOtherChargesQAR,
       siteSubtotals: totals.siteSubtotals,
@@ -1163,4 +1194,283 @@ export function computeInvoiceDashboardMetrics(params: {
     byClient: Array.from(clientAgg.values()).sort((a, b) => b.billedQAR - a.billedQAR),
     bySite: Array.from(siteAgg.values()).sort((a, b) => b.billedQAR - a.billedQAR),
   };
+}
+
+export type InvoiceAlertState = 'paid' | 'cancelled' | 'draft' | 'overdue' | 'due_soon' | 'current';
+
+export interface InvoiceTrackerItem {
+  invoice: MonthlyInvoiceRecord;
+  issueDate: string;
+  dueDate: string;
+  valueQAR: number;
+  paidQAR: number;
+  balanceDueQAR: number;
+  daysUntilDue: number | null; // negative when overdue
+  daysOverdue: number; // 0 if not overdue
+  isOverdue: boolean;
+  isDueSoon: boolean; // due within 0..7 days
+  alertState: InvoiceAlertState;
+  ageingBucket: 'paid' | 'cancelled' | 'draft' | 'current' | 'd1_30' | 'd31_60' | 'd61_90' | 'd90Plus';
+}
+
+export interface InvoiceTrackerSummary {
+  todayISO: string;
+  totalCount: number;
+  totalValueQAR: number;
+  totalPaidQAR: number;
+  totalBalanceDueQAR: number;
+  overdueCount: number;
+  overdueAmountQAR: number;
+  maxDaysOverdue: number;
+  dueSoonCount: number;
+  dueSoonAmountQAR: number;
+  draftCount: number;
+  draftAmountQAR: number;
+  paidCount: number;
+  cancelledCount: number;
+  ageing: {
+    current: { count: number; amountQAR: number };
+    d1_30: { count: number; amountQAR: number };
+    d31_60: { count: number; amountQAR: number };
+    d61_90: { count: number; amountQAR: number };
+    d90Plus: { count: number; amountQAR: number };
+  };
+  items: InvoiceTrackerItem[];
+}
+
+export function computeInvoiceTrackerSummary(params: {
+  invoices: MonthlyInvoiceRecord[];
+  todayISO?: string;
+  periodKey?: string;
+  clientId?: string;
+  dueSoonDays?: number;
+}): InvoiceTrackerSummary {
+  const todayISO = params.todayISO || getQatarTodayISO();
+  const dueSoonDays = params.dueSoonDays ?? 7;
+
+  const filtered = (params.invoices || []).filter(inv => {
+    if (params.periodKey && inv.periodKey !== params.periodKey) return false;
+    if (params.clientId && inv.clientId !== params.clientId) return false;
+    return true;
+  });
+
+  const ageing = {
+    current: { count: 0, amountQAR: 0 },
+    d1_30: { count: 0, amountQAR: 0 },
+    d31_60: { count: 0, amountQAR: 0 },
+    d61_90: { count: 0, amountQAR: 0 },
+    d90Plus: { count: 0, amountQAR: 0 },
+  };
+
+  let totalValueQAR = 0;
+  let totalPaidQAR = 0;
+  let totalBalanceDueQAR = 0;
+  let overdueCount = 0;
+  let overdueAmountQAR = 0;
+  let maxDaysOverdue = 0;
+  let dueSoonCount = 0;
+  let dueSoonAmountQAR = 0;
+  let draftCount = 0;
+  let draftAmountQAR = 0;
+  let paidCount = 0;
+  let cancelledCount = 0;
+
+  const items: InvoiceTrackerItem[] = filtered.map(inv => {
+    const valueQAR = roundMoney2(inv.grossTotalQAR || 0);
+    const paidQAR = roundMoney2(inv.amountPaidQAR || 0);
+    const balanceDueQAR = roundMoney2(inv.balanceDueQAR ?? Math.max(0, valueQAR - paidQAR));
+    const issueDate = inv.invoiceDate || '';
+    const dueDate = inv.dueDate || '';
+    const hasOpenBalance = balanceDueQAR > 0.005;
+
+    let alertState: InvoiceAlertState = 'current';
+    let ageingBucket: InvoiceTrackerItem['ageingBucket'] = 'current';
+    let daysUntilDue: number | null = dueDate ? diffDaysISO(todayISO, dueDate) : null;
+    let daysOverdue = 0;
+    let isOverdue = false;
+    let isDueSoon = false;
+
+    if (inv.status === 'Cancelled') {
+      alertState = 'cancelled';
+      ageingBucket = 'cancelled';
+      cancelledCount += 1;
+    } else if (inv.status === 'Draft') {
+      alertState = 'draft';
+      ageingBucket = 'draft';
+      draftCount += 1;
+      draftAmountQAR = roundMoney2(draftAmountQAR + valueQAR);
+    } else if (inv.status === 'Paid' || !hasOpenBalance) {
+      alertState = 'paid';
+      ageingBucket = 'paid';
+      paidCount += 1;
+      totalValueQAR = roundMoney2(totalValueQAR + valueQAR);
+      totalPaidQAR = roundMoney2(totalPaidQAR + paidQAR);
+    } else {
+      totalValueQAR = roundMoney2(totalValueQAR + valueQAR);
+      totalPaidQAR = roundMoney2(totalPaidQAR + paidQAR);
+      totalBalanceDueQAR = roundMoney2(totalBalanceDueQAR + balanceDueQAR);
+
+      if (daysUntilDue !== null && daysUntilDue < 0) {
+        isOverdue = true;
+        daysOverdue = Math.abs(daysUntilDue);
+        alertState = 'overdue';
+        overdueCount += 1;
+        overdueAmountQAR = roundMoney2(overdueAmountQAR + balanceDueQAR);
+        if (daysOverdue > maxDaysOverdue) maxDaysOverdue = daysOverdue;
+
+        if (daysOverdue <= 30) {
+          ageingBucket = 'd1_30';
+          ageing.d1_30.count += 1;
+          ageing.d1_30.amountQAR = roundMoney2(ageing.d1_30.amountQAR + balanceDueQAR);
+        } else if (daysOverdue <= 60) {
+          ageingBucket = 'd31_60';
+          ageing.d31_60.count += 1;
+          ageing.d31_60.amountQAR = roundMoney2(ageing.d31_60.amountQAR + balanceDueQAR);
+        } else if (daysOverdue <= 90) {
+          ageingBucket = 'd61_90';
+          ageing.d61_90.count += 1;
+          ageing.d61_90.amountQAR = roundMoney2(ageing.d61_90.amountQAR + balanceDueQAR);
+        } else {
+          ageingBucket = 'd90Plus';
+          ageing.d90Plus.count += 1;
+          ageing.d90Plus.amountQAR = roundMoney2(ageing.d90Plus.amountQAR + balanceDueQAR);
+        }
+      } else {
+        ageingBucket = 'current';
+        ageing.current.count += 1;
+        ageing.current.amountQAR = roundMoney2(ageing.current.amountQAR + balanceDueQAR);
+
+        if (daysUntilDue !== null && daysUntilDue >= 0 && daysUntilDue <= dueSoonDays) {
+          isDueSoon = true;
+          alertState = 'due_soon';
+          dueSoonCount += 1;
+          dueSoonAmountQAR = roundMoney2(dueSoonAmountQAR + balanceDueQAR);
+        } else {
+          alertState = 'current';
+        }
+      }
+    }
+
+    return {
+      invoice: inv,
+      issueDate,
+      dueDate,
+      valueQAR,
+      paidQAR,
+      balanceDueQAR,
+      daysUntilDue,
+      daysOverdue,
+      isOverdue,
+      isDueSoon,
+      alertState,
+      ageingBucket,
+    };
+  });
+
+  // Sort: overdue (most overdue first), due soon, current, draft, paid, cancelled
+  const priority: Record<InvoiceAlertState, number> = {
+    overdue: 0,
+    due_soon: 1,
+    current: 2,
+    draft: 3,
+    paid: 4,
+    cancelled: 5,
+  };
+  items.sort((a, b) => {
+    const pa = priority[a.alertState] - priority[b.alertState];
+    if (pa !== 0) return pa;
+    if (a.isOverdue && b.isOverdue && a.daysOverdue !== b.daysOverdue) {
+      return b.daysOverdue - a.daysOverdue;
+    }
+    return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+  });
+
+  return {
+    todayISO,
+    totalCount: filtered.length,
+    totalValueQAR,
+    totalPaidQAR,
+    totalBalanceDueQAR,
+    overdueCount,
+    overdueAmountQAR,
+    maxDaysOverdue,
+    dueSoonCount,
+    dueSoonAmountQAR,
+    draftCount,
+    draftAmountQAR,
+    paidCount,
+    cancelledCount,
+    ageing,
+    items,
+  };
+}
+
+export interface AttachedEmployeeTimesheetGroup {
+  employeeId: string;
+  empNo: string;
+  employeeName: string;
+  qid?: string;
+  billingDesignation: string;
+  siteNames: string[];
+  workedDays: number;
+  normalHours: number;
+  normalOtHours: number;
+  nightOtHours: number;
+  fridayOtHours: number;
+  holidayOtHours: number;
+  totalHours: number;
+  entries: MonthlyInvoiceTimesheetEntry[];
+}
+
+/**
+ * Groups an invoice's client/project-filtered daily timesheet entries per employee.
+ * Strictly uses `invoice.attachedTimesheetEntries` so only dates & hours billed on this
+ * particular client/project invoice are shown.
+ */
+export function buildAttachedTimesheetGroups(
+  invoice: MonthlyInvoiceRecord
+): AttachedEmployeeTimesheetGroup[] {
+  const entries = invoice.attachedTimesheetEntries || [];
+  if (!entries.length) return [];
+
+  const map = new Map<string, AttachedEmployeeTimesheetGroup>();
+  for (const e of entries) {
+    const key = e.employeeId || e.empNo;
+    let g = map.get(key);
+    if (!g) {
+      g = {
+        employeeId: e.employeeId,
+        empNo: e.empNo,
+        employeeName: e.employeeName,
+        qid: e.qid,
+        billingDesignation: e.billingDesignation,
+        siteNames: [],
+        workedDays: 0,
+        normalHours: 0,
+        normalOtHours: 0,
+        nightOtHours: 0,
+        fridayOtHours: 0,
+        holidayOtHours: 0,
+        totalHours: 0,
+        entries: [],
+      };
+      map.set(key, g);
+    }
+    if (e.siteName && !g.siteNames.includes(e.siteName)) g.siteNames.push(e.siteName);
+    g.entries.push(e);
+    g.normalHours = roundHours(g.normalHours + (e.normalHours || 0));
+    g.normalOtHours = roundHours(g.normalOtHours + (e.normalOtHours || 0));
+    g.nightOtHours = roundHours(g.nightOtHours + (e.nightOtHours || 0));
+    g.fridayOtHours = roundHours(g.fridayOtHours + (e.fridayOtHours || 0));
+    g.holidayOtHours = roundHours(g.holidayOtHours + (e.holidayOtHours || 0));
+    g.totalHours = roundHours(g.totalHours + (e.totalHours || 0));
+  }
+
+  return Array.from(map.values())
+    .map(g => {
+      g.entries.sort((a, b) => a.date.localeCompare(b.date) || a.siteName.localeCompare(b.siteName));
+      g.workedDays = new Set(g.entries.map(x => x.date)).size;
+      return g;
+    })
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName) || a.empNo.localeCompare(b.empNo));
 }

@@ -467,6 +467,21 @@ export interface HourlyPayrollManualAdditions {
   notes?: string;
 }
 
+export interface HourlyPayrollClientSiteBreakdown {
+  clientId: string;
+  clientName: string;
+  siteId?: string;
+  siteName: string;
+  workedDays: number;
+  normalHours: number;
+  normalOtHours: number;
+  nightOtHours: number;
+  fridayOtHours: number;
+  holidayOtHours: number;
+  totalHours: number;
+  totalPayQAR: number;
+}
+
 export interface HourlyPayrollResult {
   employeeId: string;
   periodKey: string;
@@ -495,6 +510,7 @@ export interface HourlyPayrollResult {
   belowMinimumWage: boolean;
   minWageShortfallQAR: number;
   dailyBuckets: HourlyPayrollRateBucket[];
+  clientSiteBreakdown: HourlyPayrollClientSiteBreakdown[];
 }
 
 // ============================================================================
@@ -545,6 +561,27 @@ export interface MonthlyInvoiceEmployeeLine {
   sourceRefs: Array<{ timesheetId: string; lineId: string; date: string }>;
   /** Internal cost basis for margin dashboard (finance roles only) */
   estimatedWageCostQAR: number;
+}
+
+/** Daily timesheet entry strictly filtered to the client/project billed on this invoice */
+export interface MonthlyInvoiceTimesheetEntry {
+  employeeId: string;
+  empNo: string;
+  employeeName: string;
+  qid?: string;
+  billingDesignation: string;
+  siteId: string;
+  siteName: string;
+  date: string; // YYYY-MM-DD
+  dayLabel: string;
+  dayType?: string;
+  normalHours: number;
+  normalOtHours: number;
+  nightOtHours: number;
+  fridayOtHours: number;
+  holidayOtHours: number;
+  totalHours: number;
+  remarks?: string;
 }
 
 export interface MonthlyInvoiceManualAdjustment {
@@ -623,6 +660,8 @@ export interface MonthlyInvoiceRecord {
   paymentTermsDays: number;
   clientPoRef?: string;
   lines: MonthlyInvoiceEmployeeLine[];
+  /** Daily working-hour entries strictly for this invoice's client/project & applicable employees */
+  attachedTimesheetEntries?: MonthlyInvoiceTimesheetEntry[];
   otherChargeLines?: MonthlyInvoiceOtherChargeLine[];
   subtotalOtherChargesQAR?: number;
   siteSubtotals: MonthlyInvoiceSiteSubtotal[];

@@ -553,47 +553,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   }, [activeTab, activeParentGroupId]);
 
-  // Track expanded modules - persist in localStorage and auto-expand active module
-  const [openModules, setOpenModules] = useState<Record<string, boolean>>(() => {
-    let saved: Record<string, boolean> = {};
-    try {
-      const raw = localStorage.getItem('anupom_sidebar_open_modules_v1');
-      if (raw) saved = JSON.parse(raw);
-    } catch {
-      saved = {};
-    }
-    const initial: Record<string, boolean> = {
-      'employee-portal-group': true,
-      'self-service-module': true,
-      ...saved
-    };
-    visibleNavModules.forEach(mod => {
-      if (doesModuleContainActiveTab(mod.id, mod.subCategories.map(s => s.id))) {
-        initial[mod.id] = true;
-      }
-    });
-    return initial;
-  });
+  // Show ONLY Main Modules by default; expand sub-modules strictly when the Main Module is clicked,
+  // and auto-minimize after 10 seconds of no activity inside the sidebar.
+  const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const clearInactivityTimer = React.useCallback(() => {
+    if (inactivityTimerRef.current) {
+      clearTimeout(inactivityTimerRef.current);
+      inactivityTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAutoMinimize = React.useCallback(() => {
+    clearInactivityTimer();
+    inactivityTimerRef.current = setTimeout(() => {
+      setOpenModules(prev => (Object.values(prev).some(Boolean) ? {} : prev));
+    }, 10000);
+  }, [clearInactivityTimer]);
+
+  const hasAnyOpenModule = useMemo(
+    () => Object.values(openModules).some(Boolean),
+    [openModules]
+  );
+
+  // Start/reset the 10-second timer whenever a module is expanded; clear when all are minimized.
   useEffect(() => {
-    try {
-      localStorage.setItem('anupom_sidebar_open_modules_v1', JSON.stringify(openModules));
-    } catch {
-      // Ignore storage quota errors
+    if (hasAnyOpenModule) {
+      scheduleAutoMinimize();
+    } else {
+      clearInactivityTimer();
     }
-  }, [openModules]);
+    return clearInactivityTimer;
+  }, [hasAnyOpenModule, scheduleAutoMinimize, clearInactivityTimer]);
 
-  // Auto-expand module when activeTab changes
-  React.useEffect(() => {
-    visibleNavModules.forEach(mod => {
-      if (doesModuleContainActiveTab(mod.id, mod.subCategories.map(s => s.id))) {
-        setOpenModules(prev => (prev[mod.id] ? prev : { ...prev, [mod.id]: true }));
-      }
-    });
-    if (currentRole === 'Employee') {
-      setOpenModules(prev => ({ ...prev, 'employee-portal-group': true }));
+  const handleSidebarActivity = React.useCallback(() => {
+    if (hasAnyOpenModule) {
+      scheduleAutoMinimize();
     }
-  }, [activeTab, visibleNavModules, currentRole, doesModuleContainActiveTab]);
+  }, [hasAnyOpenModule, scheduleAutoMinimize]);
 
   const handleTabSelect = (tabId: string, parentModuleId?: string) => {
     if (parentModuleId) {
@@ -605,6 +603,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     }
     setActiveTab(tabId);
+    setOpenModules({});
+    clearInactivityTimer();
     setIsTabletOverlayOpen(false);
     if (onCloseMobile) {
       onCloseMobile();
@@ -637,6 +637,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside 
+        onMouseMove={handleSidebarActivity}
+        onMouseDown={handleSidebarActivity}
+        onTouchStart={handleSidebarActivity}
+        onWheel={handleSidebarActivity}
+        onKeyDown={handleSidebarActivity}
+        onFocusCapture={handleSidebarActivity}
         className={[
           'erp-sidebar border-r shrink-0 flex flex-col justify-between overflow-y-auto transition-all duration-300 shadow-2xl select-none',
           // Mobile (<768px): off-canvas drawer width min(85vw, 310px), full dynamic viewport height
@@ -794,37 +800,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }
 
                       if (hasSubCategories) {
-                        const firstTab = module.subCategories[0]?.id;
-                        if (!openModules[module.id]) {
-                          setOpenModules(prev => ({ ...prev, [module.id]: true }));
-                          if (firstTab && activeTab !== firstTab) {
-                            handleTabSelect(firstTab, module.id);
-                          }
-                        } else {
-                          const isAnySubActive = doesModuleContainActiveTab(module.id, module.subCategories.map(s => s.id));
-                          if (!isAnySubActive && firstTab) {
-                            handleTabSelect(firstTab, module.id);
-                          } else {
-                            setOpenModules(prev => ({ ...prev, [module.id]: false }));
-                          }
-                        }
+                        setOpenModules(prev => (prev[module.id] ? {} : { [module.id]: true }));
+                        scheduleAutoMinimize();
                       } else {
                         handleTabSelect(module.id, module.id);
                       }
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all duration-200 group min-h-[42px] relative ${
+                    className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-[13.5px] transition-all duration-200 group min-h-[48px] relative ${
                       !isTabletOverlayOpen ? 'md:justify-center md:px-0' : ''
-                    } ${isDesktopCollapsed ? 'xl:justify-center xl:px-0' : 'xl:justify-between xl:px-3.5'} ${
-                      isModuleActive
+                    } ${isDesktopCollapsed ? 'xl:justify-center xl:px-0' : 'xl:justify-between xl:px-4'} ${
+                      isModuleActive || isOpen
                         ? 'erp-sidebar-active-item bg-gradient-to-r from-cyan-500/25 via-sky-500/15 to-transparent border border-cyan-400/40 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.20)]'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium border border-transparent'
+                        : 'text-slate-100 hover:text-white hover:bg-slate-800/70 font-semibold border border-transparent'
                     }`}
                   >
-                    <div className={`flex items-center gap-2.5 min-w-0 flex-1 ${
+                    <div className={`flex items-center gap-3 min-w-0 flex-1 ${
                       !isTabletOverlayOpen ? 'md:justify-center' : ''
                     } ${isDesktopCollapsed ? 'xl:justify-center' : ''}`}>
-                      <Icon className={`w-4 h-4 shrink-0 transition-colors ${
-                        isModuleActive ? 'text-cyan-300' : 'text-slate-400 group-hover:text-cyan-400'
+                      <Icon className={`w-5 h-5 shrink-0 transition-colors ${
+                        isModuleActive || isOpen ? 'text-cyan-300' : 'text-slate-300 group-hover:text-cyan-400'
                       }`} />
                       <span 
                         className={`leading-snug line-clamp-2 text-start tracking-wide ${
@@ -865,9 +859,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
                   </button>
 
-                  {/* Sub-Category Items (Shown when sidebar is expanded on Mobile/Tablet-Overlay/Desktop) */}
+                  {/* Sub-Category Items (Shown only when Main Module clicked; auto-minimizes after 10s inactivity) */}
                   {hasSubCategories && isOpen && (
-                    <div className={`border-l-2 border-cyan-500/20 ms-4 ps-2.5 space-y-1 py-0.5 animate-in fade-in duration-150 ${
+                    <div className={`border-l-2 border-cyan-500/25 ms-5 ps-2.5 space-y-0.5 py-0.5 animate-in fade-in duration-150 ${
                       isTabletOverlayOpen ? 'md:block' : 'md:hidden'
                     } ${isDesktopCollapsed ? 'xl:hidden' : 'xl:block'}`}>
                       {module.subCategories.map(sub => {
@@ -876,27 +870,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <button
                             key={sub.id}
                             type="button"
-                            onMouseEnter={() => prefetchModuleForTab(sub.id)}
-                            onFocus={() => prefetchModuleForTab(sub.id)}
+                            onMouseEnter={() => {
+                              handleSidebarActivity();
+                              prefetchModuleForTab(sub.id);
+                            }}
+                            onFocus={() => {
+                              handleSidebarActivity();
+                              prefetchModuleForTab(sub.id);
+                            }}
                             onClick={() => handleTabSelect(sub.id, module.id)}
                             title={sub.badge ? `${sub.label} (${sub.badge})` : sub.label}
-                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-all duration-150 group min-h-[38px] ${
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] transition-all duration-150 group min-h-[32px] ${
                               isSubActive
-                                ? 'erp-sidebar-active-sub bg-gradient-to-r from-cyan-500/20 via-sky-500/10 to-transparent border border-cyan-400/40 text-white font-bold shadow-[0_0_15px_rgba(6,182,212,0.18)]'
+                                ? 'erp-sidebar-active-sub bg-gradient-to-r from-cyan-500/20 via-sky-500/10 to-transparent border border-cyan-400/40 text-white font-semibold shadow-[0_0_12px_rgba(6,182,212,0.16)]'
                                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 font-medium border border-transparent'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
                               <span className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all ${
                                 isSubActive 
-                                  ? 'bg-cyan-400 shadow-[0_0_8px_#00d2ff] scale-125' 
+                                  ? 'bg-cyan-400 shadow-[0_0_8px_#00d2ff] scale-110' 
                                   : 'bg-slate-600 group-hover:bg-cyan-400/60'
                               }`} />
                               <span className="leading-snug line-clamp-2 text-start" title={sub.label}>{sub.label}</span>
                             </div>
 
                             {sub.badge && (
-                              <span className={`px-1.5 py-0.5 text-[9px] rounded-full font-mono font-bold whitespace-nowrap shrink-0 ms-auto ${
+                              <span className={`px-1.5 py-0.5 text-[8.5px] rounded-full font-mono font-bold whitespace-nowrap shrink-0 ms-auto ${
                                 sub.alert
                                   ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
                                   : isSubActive

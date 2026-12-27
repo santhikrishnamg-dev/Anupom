@@ -668,6 +668,83 @@ function appendInvoiceSheets(
       totR.font = { bold: true };
     }
     wsMeta.addRow([]);
+    const attachedEntries = invoice.attachedTimesheetEntries || [];
+    if (attachedEntries.length > 0) {
+      const showNight = attachedEntries.some(e => (e.nightOtHours || 0) > 0);
+      const tTitle = wsMeta.addRow([
+        `Attached Employee Timesheets — Strictly ${invoice.clientName}${invoice.projectName || invoice.siteFilterName ? ` / ${invoice.projectName || invoice.siteFilterName}` : ''}`,
+      ]);
+      tTitle.font = { bold: true, size: 11, color: { argb: 'FF0F172A' } };
+      const headers = [
+        'Emp ID',
+        'Employee Name',
+        'Designation',
+        'Project / Site',
+        'Work Date',
+        'Day',
+        'Normal Hrs',
+        'Norm OT',
+        ...(showNight ? ['Night OT'] : []),
+        'Fri OT',
+        'Hol OT',
+        'Total Hrs',
+        'Remarks',
+      ];
+      const thRow = wsMeta.addRow(headers);
+      thRow.eachCell(cell => {
+        cell.fill = DARK_HEADER_FILL;
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 9 };
+        cell.border = THIN_BORDER;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      const firstTsRow = thRow.number + 1;
+      attachedEntries.forEach((e, idx) => {
+        const rr = wsMeta.addRow([
+          e.empNo,
+          e.employeeName,
+          e.billingDesignation,
+          e.siteName,
+          e.date,
+          e.dayLabel || '',
+          e.normalHours || 0,
+          e.normalOtHours || 0,
+          ...(showNight ? [e.nightOtHours || 0] : []),
+          e.fridayOtHours || 0,
+          e.holidayOtHours || 0,
+          e.totalHours || 0,
+          e.remarks || '',
+        ]);
+        const numStart = 7;
+        const numEnd = showNight ? 12 : 11;
+        rr.eachCell((cell, cIdx) => {
+          cell.border = THIN_BORDER;
+          if (idx % 2 === 1) cell.fill = SOFT_FILL;
+          if (cIdx >= numStart && cIdx <= numEnd) {
+            cell.numFmt = '#,##0.00';
+            cell.alignment = { horizontal: 'right' };
+          }
+        });
+      });
+      const lastTsRow = firstTsRow + attachedEntries.length - 1;
+      const totVals: any[] = ['TOTAL', `${new Set(attachedEntries.map(e => e.employeeId || e.empNo)).size} emp`, '', '', `${attachedEntries.length} rows`, ''];
+      const numStart = 7;
+      const numEnd = showNight ? 12 : 11;
+      for (let c = numStart; c <= numEnd; c++) {
+        totVals.push({ formula: `SUM(${colLetter(c)}${firstTsRow}:${colLetter(c)}${lastTsRow})` });
+      }
+      totVals.push('');
+      const totTsRow = wsMeta.addRow(totVals);
+      totTsRow.eachCell((cell, cIdx) => {
+        cell.fill = TOTAL_FILL;
+        cell.font = { bold: true, size: 9 };
+        cell.border = THIN_BORDER;
+        if (cIdx >= numStart && cIdx <= numEnd) {
+          cell.numFmt = '#,##0.00';
+          cell.alignment = { horizontal: 'right' };
+        }
+      });
+      wsMeta.addRow([]);
+    }
     wsMeta.addRow(['Matched Timesheet Line References']).font = { bold: true };
     wsMeta.addRow(['Employee ID', 'Employee Name', 'Work Date', 'Timesheet ID', 'Line ID']).font = {
       bold: true,
@@ -678,7 +755,7 @@ function appendInvoiceSheets(
       });
     });
     wsMeta.columns.forEach(col => {
-      col.width = 22;
+      col.width = 18;
     });
   }
 

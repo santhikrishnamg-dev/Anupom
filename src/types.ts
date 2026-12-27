@@ -2627,6 +2627,20 @@ export interface PayrollAdjustmentRecord {
   hourlyHolidayOtHours?: number;
   hourlyHolidayOtPay?: number;
   hourlyTotalHours?: number;
+  hourlyClientSiteBreakdown?: Array<{
+    clientId: string;
+    clientName: string;
+    siteId?: string;
+    siteName: string;
+    workedDays: number;
+    normalHours: number;
+    normalOtHours: number;
+    nightOtHours: number;
+    fridayOtHours: number;
+    holidayOtHours: number;
+    totalHours: number;
+    totalPayQAR: number;
+  }>;
   manualPaidLeaveAddition?: number;
   manualAllowanceAddition?: number;
   minWageAdjustmentAmount?: number;

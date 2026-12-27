@@ -55,6 +55,7 @@ import {
   validateDayLineOverlaps,
 } from '../../utils/timesheetEngine';
 import { enumerateISODates, getQatarTodayISO } from '../../utils/qatarDateMoney';
+import { isEmployeeActiveForDirectory } from '../../utils/monthlyInvoiceEngine';
 import { convertParsedRowToDailyLine, exportTimesheetToExcel, type TimesheetExcelParseResult } from '../../utils/timesheetExcelUtils';
 import {
   printBatchTimesheetsA4,
@@ -358,18 +359,32 @@ export const TimesheetsView: React.FC = () => {
     };
   };
 
-  // Auto-select first employee so individual timesheet displays immediately
+  const activeEmployees = useMemo(
+    () => employees.filter(isEmployeeActiveForDirectory),
+    [employees]
+  );
+
+  const activeEmployeeIdSet = useMemo(
+    () => new Set(activeEmployees.map(e => e.id)),
+    [activeEmployees]
+  );
+
+  // Auto-select first active employee so individual timesheet displays immediately
   useEffect(() => {
-    if (!selectedEmpId && employees.length > 0) {
-      setSelectedEmpId(employees[0].id);
+    if (activeEmployees.length === 0) {
+      if (selectedEmpId) setSelectedEmpId('');
+      return;
     }
-  }, [employees, selectedEmpId]);
+    if (!selectedEmpId || !activeEmployeeIdSet.has(selectedEmpId)) {
+      setSelectedEmpId(activeEmployees[0].id);
+    }
+  }, [activeEmployees, activeEmployeeIdSet, selectedEmpId]);
 
   // Live real-time merge of Attendance & Clock records into period timesheets (pure, no Firestore write on render)
   const liveAttendanceMerged = useMemo(
     () =>
       buildLiveAttendanceTimesheets({
-        employees,
+        employees: activeEmployees,
         attendanceRecords,
         existingTimesheets: timesheets,
         periodStart,
@@ -379,7 +394,7 @@ export const TimesheetsView: React.FC = () => {
         settings,
         leaveRequests,
       }),
-    [employees, attendanceRecords, timesheets, periodStart, periodEnd, assignments, holidays, settings, leaveRequests]
+    [activeEmployees, attendanceRecords, timesheets, periodStart, periodEnd, assignments, holidays, settings, leaveRequests]
   );
 
   const activeSavedSheet = useMemo(
@@ -442,12 +457,24 @@ export const TimesheetsView: React.FC = () => {
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return employees.filter(emp => {
+    return activeEmployees.filter(emp => {
       const sheet = effectivePeriodSheets.find(s => s.employeeId === emp.id);
-      if (filterClientId && emp.clientId !== filterClientId && !sheet?.lines.some(l => l.clientId === filterClientId)) {
+      if (
+        filterClientId &&
+        emp.clientId !== filterClientId &&
+        !sheet?.lines.some(
+          l => l.clientId === filterClientId && l.attendanceFlag === 'Work' && (l.totalHours || 0) > 0
+        )
+      ) {
         return false;
       }
-      if (filterSiteId && emp.siteId !== filterSiteId && !sheet?.lines.some(l => l.siteId === filterSiteId)) {
+      if (
+        filterSiteId &&
+        emp.siteId !== filterSiteId &&
+        !sheet?.lines.some(
+          l => l.siteId === filterSiteId && l.attendanceFlag === 'Work' && (l.totalHours || 0) > 0
+        )
+      ) {
         return false;
       }
       if (filterStatus !== 'All') {
@@ -461,7 +488,7 @@ export const TimesheetsView: React.FC = () => {
         (emp.qid || '').toLowerCase().includes(q)
       );
     });
-  }, [employees, effectivePeriodSheets, filterClientId, filterSiteId, filterStatus, search]);
+  }, [activeEmployees, effectivePeriodSheets, filterClientId, filterSiteId, filterStatus, search]);
 
   const kpis = useMemo(() => {
     const readyCount = effectivePeriodSheets.filter(s => s.syncStatus !== 'unsynced' && areAllClientsApprovedForInvoicing(s)).length;
@@ -1125,16 +1152,29 @@ export const TimesheetsView: React.FC = () => {
   const batchPrintTargets = useMemo(
     () =>
       effectivePeriodSheets.filter(s => {
-        if (filterClientId && !s.lines.some(l => l.clientId === filterClientId)) return false;
-        if (filterSiteId && !s.lines.some(l => l.siteId === filterSiteId)) return false;
+        if (!activeEmployeeIdSet.has(s.employeeId)) return false;
+        if (
+          filterClientId &&
+          s.primaryClientId !== filterClientId &&
+          !s.lines.some(l => l.clientId === filterClientId && l.attendanceFlag === 'Work' && (l.totalHours || 0) > 0)
+        ) {
+          return false;
+        }
+        if (
+          filterSiteId &&
+          s.primarySiteId !== filterSiteId &&
+          !s.lines.some(l => l.siteId === filterSiteId && l.attendanceFlag === 'Work' && (l.totalHours || 0) > 0)
+        ) {
+          return false;
+        }
         return true;
       }),
-    [effectivePeriodSheets, filterClientId, filterSiteId]
+    [effectivePeriodSheets, activeEmployeeIdSet, filterClientId, filterSiteId]
   );
 
   const employeesById = useMemo(
-    () => new Map(employees.map(e => [e.id, e])),
-    [employees]
+    () => new Map(activeEmployees.map(e => [e.id, e])),
+    [activeEmployees]
   );
 
   const handleBatchPrint = () => {
@@ -1172,8 +1212,12 @@ export const TimesheetsView: React.FC = () => {
 
   const handleDownloadExcelWithAudit = async () => {
     if (!draft) return;
-    exportTimesheetToExcel(draft, company?.name);
-    const stamped = recordTimesheetPrintEvent(draft, actorName, actorRole, undefined, 'Downloaded Excel copy for client approval');
+    exportTimesheetToExcel(draft, company?.name, {
+      employee: selectedEmployeeObj,
+      sites,
+      filterClientId: printClientFilter || filterClientId || undefined,
+    });
+    const stamped = recordTimesheetPrintEvent(draft, actorName, actorRole, printClientFilter || filterClientId || undefined, 'Downloaded Excel copy for client approval');
     try {
       await saveTimesheetRecord(stamped);
       setDraft({ ...stamped, syncStatus: 'synced' });
@@ -1281,17 +1325,17 @@ export const TimesheetsView: React.FC = () => {
         )
         .map(t => t.employeeId)
     );
-    return employees.filter(
+    return activeEmployees.filter(
       e => isOutsideSponsoredEmployee(e, company) && !approvedIds.has(e.id)
     ).length;
-  }, [employees, company, timesheets, periodMonth, periodStart, periodEnd]);
+  }, [activeEmployees, company, timesheets, periodMonth, periodStart, periodEnd]);
 
   const handleApplyStandardOutsideSponsorTimesheets = async () => {
     if (isApplyingStdShift) return;
     setIsApplyingStdShift(true);
     try {
       const result = buildStandardEightPlusOneTimesheets({
-        employees,
+        employees: activeEmployees,
         company,
         periodKey: periodMonth,
         existingTimesheets: timesheets,
@@ -2339,7 +2383,7 @@ export const TimesheetsView: React.FC = () => {
         onClose={() => setShowBulkModal(false)}
         clients={clients}
         sites={sites}
-        employees={employees}
+        employees={activeEmployees}
         assignments={assignments}
         periodStart={periodStart}
         periodEnd={periodEnd}
@@ -2394,7 +2438,7 @@ export const TimesheetsView: React.FC = () => {
         onClose={() => setShowApplyDefaultTime(false)}
         periodStart={periodStart}
         periodEnd={periodEnd}
-        employees={employees}
+        employees={activeEmployees}
         assignments={assignments}
         clients={clients}
         sites={sites}

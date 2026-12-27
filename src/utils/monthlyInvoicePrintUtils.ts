@@ -21,6 +21,7 @@ import {
   formatInvoiceQty,
   verifyAnnexureReconciliation,
 } from './invoiceItemBuilder';
+import { buildAttachedTimesheetGroups } from './monthlyInvoiceEngine';
 
 function esc(v: unknown): string {
   return String(v ?? '')
@@ -486,7 +487,79 @@ function buildSingleInvoiceSections(
     <footer class="page-footer">
       <span class="mono">${esc(invoice.invoiceNo)}</span> &bull; Supporting Employee-Wise Annexure &bull; All figures in QAR
     </footer>
+  </section>
+  ${(() => {
+    const tsGroups = buildAttachedTimesheetGroups(invoice);
+    if (!tsGroups.length) return '';
+    const showNight = tsGroups.some(g => g.nightOtHours > 0);
+    return tsGroups
+      .map(g => {
+        const rows = g.entries
+          .map(
+            e => `
+          <tr>
+            <td class="mono">${esc(e.date)}</td>
+            <td class="center">${esc(e.dayLabel || '')}</td>
+            <td class="wrap-text">${esc(e.siteName || '')}</td>
+            <td class="num">${fmt(e.normalHours)}</td>
+            <td class="num">${fmt(e.normalOtHours)}</td>
+            ${showNight ? `<td class="num">${fmt(e.nightOtHours)}</td>` : ''}
+            <td class="num">${fmt(e.fridayOtHours)}</td>
+            <td class="num">${fmt(e.holidayOtHours)}</td>
+            <td class="num" style="font-weight:700;">${fmt(e.totalHours)}</td>
+            <td class="wrap-text">${esc(e.remarks || '')}</td>
+          </tr>`
+          )
+          .join('');
+        return `
+  <section class="annex-page" style="page-break-before: always;">
+    <div class="annex-header">
+      <div>
+        <div style="font-size:12px;font-weight:900;letter-spacing:0.04em;text-transform:uppercase;">ATTACHED EMPLOYEE TIMESHEET &mdash; ${esc(g.employeeName)} (${esc(g.empNo)})</div>
+        <div class="muted wrap-text">${esc(companyName)} &bull; Client: <strong>${esc(invoice.clientName)}</strong>${projectTitle ? ` &bull; Project: <strong>${esc(projectTitle)}</strong>` : ''} &bull; Designation: <strong>${esc(g.billingDesignation)}</strong>${g.qid ? ` &bull; QID: <span class="mono">${esc(g.qid)}</span>` : ''} &bull; Period: ${esc(invoice.periodLabel)}</div>
+        <div class="muted" style="font-size:7px;margin-top:2px;">Showing ONLY dates &amp; working hours worked under <strong>${esc(invoice.clientName)}</strong>${projectTitle ? ` / <strong>${esc(projectTitle)}</strong>` : ''}.</div>
+      </div>
+      <div style="text-align:right;font-size:9px;flex-shrink:0;">
+        <div><strong>Invoice No.:</strong> <span class="mono">${esc(invoice.invoiceNo)}</span></div>
+        <div class="muted">Worked Days: <strong>${g.workedDays}</strong> &bull; Total: <strong>${fmt(g.totalHours)} hrs</strong></div>
+      </div>
+    </div>
+    <table class="annex-table">
+      <thead>
+        <tr>
+          <th style="width:74px;">Date</th>
+          <th class="center" style="width:40px;">Day</th>
+          <th>Project / Site</th>
+          <th class="num" style="width:54px;">Normal Hrs</th>
+          <th class="num" style="width:54px;">Norm OT</th>
+          ${showNight ? '<th class="num" style="width:54px;">Night OT</th>' : ''}
+          <th class="num" style="width:54px;">Fri OT</th>
+          <th class="num" style="width:54px;">Hol OT</th>
+          <th class="num" style="width:62px;">Total Hrs</th>
+          <th>Remarks</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" style="text-align:right;">TOTAL (${g.workedDays} day(s) under ${esc(invoice.clientName)})</td>
+          <td class="num">${fmt(g.normalHours)}</td>
+          <td class="num">${fmt(g.normalOtHours)}</td>
+          ${showNight ? `<td class="num">${fmt(g.nightOtHours)}</td>` : ''}
+          <td class="num">${fmt(g.fridayOtHours)}</td>
+          <td class="num">${fmt(g.holidayOtHours)}</td>
+          <td class="num">${fmt(g.totalHours)}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <footer class="page-footer">
+      <span class="mono">${esc(invoice.invoiceNo)}</span> &bull; Attached Supporting Timesheet &bull; ${esc(g.empNo)} ${esc(g.employeeName)}
+    </footer>
   </section>`;
+      })
+      .join('\n');
+  })()}`;
 }
 
 const PRINT_STYLES = `
@@ -650,16 +723,31 @@ ${invoices.map(inv => buildSingleInvoiceSections(inv, company)).join('\n')}
 </html>`;
 }
 
-export function printMonthlyInvoicePDF(invoice: MonthlyInvoiceRecord, company: CompanyProfile): void {
-  const html = generateMonthlyInvoiceHTML(invoice, company);
-  printHtmlViaIframe(html, `monthly-invoice-print-${invoice.invoiceNo}`);
+export function printMonthlyInvoicePDF(
+  invoice: MonthlyInvoiceRecord,
+  company: CompanyProfile,
+  options?: { onError?: (err: unknown) => void }
+): boolean {
+  try {
+    const html = generateMonthlyInvoiceHTML(invoice, company);
+    return printHtmlViaIframe(html, `monthly-invoice-print-${invoice.invoiceNo}`, options);
+  } catch (err) {
+    options?.onError?.(err);
+    return false;
+  }
 }
 
 export function printBatchMonthlyInvoicesPDF(
   invoices: MonthlyInvoiceRecord[],
-  company: CompanyProfile
-): void {
-  if (!invoices.length) return;
-  const html = generateBatchMonthlyInvoicesHTML(invoices, company);
-  printHtmlViaIframe(html, `monthly-invoices-batch-${Date.now()}`);
+  company: CompanyProfile,
+  options?: { onError?: (err: unknown) => void }
+): boolean {
+  if (!invoices.length) return false;
+  try {
+    const html = generateBatchMonthlyInvoicesHTML(invoices, company);
+    return printHtmlViaIframe(html, `monthly-invoices-batch-${Date.now()}`, options);
+  } catch (err) {
+    options?.onError?.(err);
+    return false;
+  }
 }

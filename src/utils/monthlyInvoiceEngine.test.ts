@@ -7,8 +7,10 @@ import type {
   TimesheetRecord,
 } from '../types/operationsTypes';
 import {
+  buildAttachedTimesheetGroups,
   buildMonthlyInvoiceDrafts,
   computeInvoiceDashboardMetrics,
+  computeInvoiceTrackerSummary,
   findOrphanTimesheets,
   findStaleOpenEmployeeAssignments,
   generateNextCreditNoteNumber,
@@ -1007,3 +1009,287 @@ test('Deleted/orphan employees and inactive employees without lastWorkingDay are
   const exitLine = invRes.drafts[0].lines.find(l => l.employeeId === 'emp-exited-mid')!;
   assert.equal(exitLine.totalHours, 8); // Only Dec 10 (<= lastWorkingDay), NOT Dec 12!
 });
+
+test('computeInvoiceTrackerSummary classifies overdue, due soon, ageing buckets, and sorts by urgency', () => {
+  const mkInv = (
+    id: string,
+    status: any,
+    invoiceDate: string,
+    dueDate: string,
+    gross: number,
+    paid: number,
+    clientId = 'cli-1'
+  ): any => ({
+    id,
+    invoiceNo: `ATC-INV-${id}`,
+    clientId,
+    clientName: clientId === 'cli-1' ? 'Client 1' : 'Client 2',
+    periodKey: invoiceDate.slice(0, 7),
+    periodLabel: invoiceDate.slice(0, 7),
+    invoiceDate,
+    dueDate,
+    status,
+    grossTotalQAR: gross,
+    amountPaidQAR: paid,
+    balanceDueQAR: Math.max(0, gross - paid),
+    creditedAmountQAR: 0,
+  });
+
+  const summary = computeInvoiceTrackerSummary({
+    todayISO: '2026-12-27',
+    dueSoonDays: 7,
+    invoices: [
+      mkInv('paid', 'Paid', '2026-10-01', '2026-10-31', 5000, 5000),
+      mkInv('draft', 'Draft', '2026-12-26', '2027-01-25', 2000, 0),
+      mkInv('cancel', 'Cancelled', '2026-11-01', '2026-12-01', 900, 0),
+      mkInv('ov95', 'Issued', '2026-08-24', '2026-09-23', 10000, 0), // 95d overdue
+      mkInv('ov45', 'Partially Paid', '2026-10-13', '2026-11-12', 4000, 1000), // 45d overdue, 3000 bal
+      mkInv('ov10', 'Issued', '2026-11-17', '2026-12-17', 1500, 0), // 10d overdue
+      mkInv('soon', 'Issued', '2026-12-01', '2026-12-31', 3000, 0), // due in 4d
+      mkInv('curr', 'Issued', '2026-12-20', '2027-01-19', 2500, 0), // due in 23d
+    ],
+  });
+
+  assert.equal(summary.overdueCount, 3);
+  assert.equal(summary.overdueAmountQAR, 14500);
+  assert.equal(summary.maxDaysOverdue, 95);
+  assert.equal(summary.dueSoonCount, 1);
+  assert.equal(summary.dueSoonAmountQAR, 3000);
+  assert.equal(summary.paidCount, 1);
+  assert.equal(summary.draftCount, 1);
+  assert.equal(summary.cancelledCount, 1);
+  assert.equal(summary.ageing.d90Plus.amountQAR, 10000);
+  assert.equal(summary.ageing.d31_60.amountQAR, 3000);
+  assert.equal(summary.ageing.d1_30.amountQAR, 1500);
+  assert.equal(summary.ageing.current.amountQAR, 5500);
+  assert.equal(summary.totalPaidQAR, 6000);
+  assert.equal(summary.totalBalanceDueQAR, 20000);
+  assert.deepEqual(
+    summary.items.map(i => i.invoice.id),
+    ['ov95', 'ov45', 'ov10', 'soon', 'curr', 'draft', 'paid', 'cancel']
+  );
+});
+
+test('buildMonthlyInvoiceDrafts attaches daily timesheet entries strictly per client/project and groups cleanly', () => {
+  const splitEmployee = {
+    id: 'emp-split',
+    empNo: 'ATC-205',
+    name: 'Ravi Kumar',
+    qid: '29000000205',
+    designation: 'ELECTRICIAN',
+    billingDesignation: 'ELECTRICIAN',
+    payType: 'Hourly',
+    employmentStatus: 'Active',
+    clientId: 'cli-1',
+    clientName: 'Gulf Construct Co.',
+  } as unknown as Employee;
+
+  const client2Rate: DesignationRateRecord = {
+    id: 'r-cli2-elec',
+    clientId: 'cli-2',
+    designation: 'ELECTRICIAN',
+    normalRateQAR: 22,
+    normalOtRateQAR: 27.5,
+    fridayOtRateQAR: 33,
+    holidayOtRateQAR: 33,
+    effectiveFrom: '2026-12-01',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    createdBy: 'Admin',
+  };
+
+  const splitSheet: TimesheetRecord = {
+    id: 'ts-emp-split',
+    employeeId: 'emp-split',
+    empNo: 'ATC-205',
+    employeeName: 'Ravi Kumar',
+    qid: '29000000205',
+    designation: 'ELECTRICIAN',
+    billingDesignation: 'ELECTRICIAN',
+    payType: 'Hourly',
+    periodKey: '2026-12',
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
+    periodLabel: '1 Dec 2026 to 31 Dec 2026',
+    primaryClientId: 'cli-1',
+    primaryClientName: 'Gulf Construct Co.',
+    clientSummaries: [],
+    clientApprovals: {},
+    status: 'Draft',
+    isInvoiced: false,
+    isPaid: false,
+    totals: {
+      totalHours: 36,
+      normalHours: 32,
+      normalOtHours: 4,
+      nightOtHours: 0,
+      fridayOtHours: 0,
+      holidayOtHours: 0,
+      workedDays: 4,
+      absentDays: 0,
+      leaveDays: 0,
+      warningDaysCount: 0,
+    },
+    auditLog: [],
+    createdAt: '',
+    updatedAt: '',
+    updatedBy: '',
+    lines: [
+      {
+        id: 'ls-1',
+        date: '2026-12-01',
+        dayLabel: 'Tue',
+        dayType: 'Regular',
+        clientId: 'cli-1',
+        clientName: 'Gulf Construct Co.',
+        siteId: 'site-a',
+        siteName: 'Doha Metro',
+        breakHours: 1,
+        totalHours: 10,
+        normalHours: 8,
+        normalOtHours: 2,
+        nightOtHours: 0,
+        fridayOtHours: 0,
+        holidayOtHours: 0,
+        attendanceFlag: 'Work',
+        source: 'Manual',
+      },
+      {
+        id: 'ls-2',
+        date: '2026-12-02',
+        dayLabel: 'Wed',
+        dayType: 'Regular',
+        clientId: 'cli-1',
+        clientName: 'Gulf Construct Co.',
+        siteId: 'site-a',
+        siteName: 'Doha Metro',
+        breakHours: 1,
+        totalHours: 8,
+        normalHours: 8,
+        normalOtHours: 0,
+        nightOtHours: 0,
+        fridayOtHours: 0,
+        holidayOtHours: 0,
+        attendanceFlag: 'Work',
+        source: 'Manual',
+      },
+      {
+        id: 'ls-3',
+        date: '2026-12-03',
+        dayLabel: 'Thu',
+        dayType: 'Regular',
+        clientId: 'cli-2',
+        clientName: 'Doha Marine LLC',
+        siteId: 'site-m1',
+        siteName: 'Ras Laffan Port',
+        breakHours: 1,
+        totalHours: 10,
+        normalHours: 8,
+        normalOtHours: 2,
+        nightOtHours: 0,
+        fridayOtHours: 0,
+        holidayOtHours: 0,
+        attendanceFlag: 'Work',
+        source: 'Manual',
+      },
+      {
+        id: 'ls-4',
+        date: '2026-12-04',
+        dayLabel: 'Fri',
+        dayType: 'Regular',
+        clientId: 'cli-2',
+        clientName: 'Doha Marine LLC',
+        siteId: 'site-m1',
+        siteName: 'Ras Laffan Port',
+        breakHours: 1,
+        totalHours: 8,
+        normalHours: 8,
+        normalOtHours: 0,
+        nightOtHours: 0,
+        fridayOtHours: 0,
+        holidayOtHours: 0,
+        attendanceFlag: 'Work',
+        source: 'Manual',
+      },
+    ],
+  };
+
+  const res = buildMonthlyInvoiceDrafts({
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
+    invoiceDate: '2026-12-26',
+    timesheets: [splitSheet],
+    clients,
+    designationRates: [...rates, client2Rate],
+    employees: [splitEmployee],
+    employeeAssignments: [
+      {
+        id: 'asg-1',
+        employeeId: 'emp-split',
+        empNo: 'ATC-205',
+        employeeName: 'Ravi Kumar',
+        clientId: 'cli-1',
+        clientName: 'Gulf Construct Co.',
+        siteId: 'site-a',
+        siteName: 'Doha Metro',
+        billingDesignation: 'ELECTRICIAN',
+        fromDate: '2026-12-01',
+        toDate: '2026-12-02',
+        createdAt: '',
+        createdBy: 'Admin',
+      },
+      {
+        id: 'asg-2',
+        employeeId: 'emp-split',
+        empNo: 'ATC-205',
+        employeeName: 'Ravi Kumar',
+        clientId: 'cli-2',
+        clientName: 'Doha Marine LLC',
+        siteId: 'site-m1',
+        siteName: 'Ras Laffan Port',
+        billingDesignation: 'ELECTRICIAN',
+        fromDate: '2026-12-03',
+        toDate: '2026-12-31',
+        createdAt: '',
+        createdBy: 'Admin',
+      },
+    ],
+    employeeRateHistory: [],
+    existingInvoices: [],
+    sourceMode: 'live_attendance',
+    actorName: 'Finance',
+    actorRole: 'Accounts',
+  });
+
+  const cli1Inv = res.drafts.find(d => d.clientId === 'cli-1')!;
+  const cli2Inv = res.drafts.find(d => d.clientId === 'cli-2')!;
+  assert.ok(cli1Inv, 'Expected Client 1 draft invoice');
+  assert.ok(cli2Inv, 'Expected Client 2 draft invoice');
+
+  // Client 1 invoice must ONLY attach Dec 1 & Dec 2
+  assert.deepEqual(
+    (cli1Inv.attachedTimesheetEntries || []).map(e => e.date),
+    ['2026-12-01', '2026-12-02']
+  );
+  // Client 2 invoice must ONLY attach Dec 3 & Dec 4
+  assert.deepEqual(
+    (cli2Inv.attachedTimesheetEntries || []).map(e => e.date),
+    ['2026-12-03', '2026-12-04']
+  );
+
+  const g1 = buildAttachedTimesheetGroups(cli1Inv);
+  assert.equal(g1.length, 1);
+  assert.equal(g1[0].workedDays, 2);
+  assert.equal(g1[0].normalHours, 16);
+  assert.equal(g1[0].normalOtHours, 2);
+  assert.equal(g1[0].totalHours, 18);
+  assert.deepEqual(g1[0].siteNames, ['Doha Metro']);
+
+  const g2 = buildAttachedTimesheetGroups(cli2Inv);
+  assert.equal(g2.length, 1);
+  assert.equal(g2[0].workedDays, 2);
+  assert.equal(g2[0].normalHours, 16);
+  assert.equal(g2[0].normalOtHours, 2);
+  assert.equal(g2[0].totalHours, 18);
+  assert.deepEqual(g2[0].siteNames, ['Ras Laffan Port']);
+});
+

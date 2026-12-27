@@ -1321,6 +1321,10 @@ export const DashboardView: React.FC<{
                   ) || null)
                 : null;
 
+          const invoicesTarget = isAllowed('monthly-invoices')
+            ? 'monthly-invoices'
+            : null;
+
           const assetsTarget = isAllowed('vehicles')
             ? 'vehicles'
             : null;
@@ -1359,6 +1363,15 @@ export const DashboardView: React.FC<{
               icon: Landmark,
               gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
               shadowHover: 'hover:shadow-amber-500/25'
+            },
+            invoicesTarget && {
+              id: 'monthly-invoices',
+              title: 'Invoice Module',
+              subtitle: 'Billing, Tracker & Overdue',
+              tab: invoicesTarget,
+              icon: FileText,
+              gradient: 'linear-gradient(135deg, #ec4899 0%, #db2777 100%)',
+              shadowHover: 'hover:shadow-pink-500/25'
             },
             payrollTarget && {
               id: 'payroll-benefits',
@@ -1416,11 +1429,13 @@ export const DashboardView: React.FC<{
           }>;
 
           const gridColsClass =
-            moduleTiles.length >= 7
-              ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7'
-              : moduleTiles.length === 6
-                ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
+            moduleTiles.length >= 8
+              ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4'
+              : moduleTiles.length === 7
+                ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7'
+                : moduleTiles.length === 6
+                  ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
 
           return (
             <div className={`exec-stagger-tiles grid ${gridColsClass} gap-3.5`}>

@@ -22,6 +22,7 @@ import {
   formatInvoiceQty,
   verifyAnnexureReconciliation,
 } from './invoiceItemBuilder';
+import { buildAttachedTimesheetGroups } from './monthlyInvoiceEngine';
 
 function fmt(n: number | undefined): string {
   return (Number(n) || 0).toLocaleString('en-US', {
@@ -831,6 +832,118 @@ export function renderInvoiceIntoPdf(
     ry + 4.8,
     { align: 'right' }
   );
+
+  // ---------- ATTACHED CLIENT/PROJECT-FILTERED EMPLOYEE TIMESHEETS ----------
+  const tsGroups = buildAttachedTimesheetGroups(invoice);
+  if (tsGroups.length > 0) {
+    const showNightTs = tsGroups.some(g => g.nightOtHours > 0);
+    const projectLabel = invoice.projectName || invoice.siteFilterName || '';
+    for (const g of tsGroups) {
+      doc.addPage('a4', 'landscape');
+      const tw = doc.internal.pageSize.getWidth();
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(
+        `ATTACHED EMPLOYEE TIMESHEET — ${g.employeeName} (${g.empNo})`,
+        lxMargin,
+        13
+      );
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        `${companyName} • Client: ${invoice.clientName}${projectLabel ? ` • Project: ${projectLabel}` : ''} • Designation: ${g.billingDesignation}${g.qid ? ` • QID: ${g.qid}` : ''} • ${invoice.periodLabel}`,
+        lxMargin,
+        17.5
+      );
+      doc.text(
+        `Showing ONLY dates & working hours worked under ${invoice.clientName}${projectLabel ? ` / ${projectLabel}` : ''}.`,
+        lxMargin,
+        21.2
+      );
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Invoice: ${invoice.invoiceNo}`, tw - lxMargin, 13, { align: 'right' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.3);
+      doc.text(`Worked Days: ${g.workedDays}  •  Total: ${fmt(g.totalHours)} hrs`, tw - lxMargin, 17.5, {
+        align: 'right',
+      });
+
+      const tsHead = [
+        'Date',
+        'Day',
+        'Project / Site',
+        'Normal Hrs',
+        'Norm OT',
+        ...(showNightTs ? ['Night OT'] : []),
+        'Fri OT',
+        'Hol OT',
+        'Total Hrs',
+        'Remarks',
+      ];
+      const tsBody = g.entries.map(e => [
+        e.date,
+        e.dayLabel || '',
+        e.siteName || '',
+        fmt(e.normalHours),
+        fmt(e.normalOtHours),
+        ...(showNightTs ? [fmt(e.nightOtHours)] : []),
+        fmt(e.fridayOtHours),
+        fmt(e.holidayOtHours),
+        fmt(e.totalHours),
+        e.remarks || '',
+      ]);
+      const tsFoot = [
+        [
+          `TOTAL (${g.workedDays} day(s))`,
+          '',
+          invoice.clientName,
+          fmt(g.normalHours),
+          fmt(g.normalOtHours),
+          ...(showNightTs ? [fmt(g.nightOtHours)] : []),
+          fmt(g.fridayOtHours),
+          fmt(g.holidayOtHours),
+          fmt(g.totalHours),
+          '',
+        ],
+      ];
+
+      autoTable(doc, {
+        startY: 24,
+        margin: { left: lxMargin, right: lxMargin, bottom: 12 },
+        head: [tsHead],
+        body: tsBody,
+        foot: tsFoot,
+        theme: 'grid',
+        styles: { fontSize: 6.8, cellPadding: 1.5, textColor: [15, 23, 42], lineColor: [203, 213, 225] },
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 6.8 },
+        footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 6.9 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 23 },
+          1: { halign: 'center', cellWidth: 13 },
+          2: { cellWidth: 52 },
+          3: { halign: 'right', cellWidth: 21 },
+          4: { halign: 'right', cellWidth: 20 },
+          ...(showNightTs
+            ? {
+                5: { halign: 'right', cellWidth: 20 },
+                6: { halign: 'right', cellWidth: 18 },
+                7: { halign: 'right', cellWidth: 18 },
+                8: { halign: 'right', fontStyle: 'bold', cellWidth: 22 },
+              }
+            : {
+                5: { halign: 'right', cellWidth: 18 },
+                6: { halign: 'right', cellWidth: 18 },
+                7: { halign: 'right', fontStyle: 'bold', cellWidth: 22 },
+              }),
+        },
+      });
+    }
+  }
 
   // Stamp per-invoice page numbers across pages belonging to this invoice
   const endPage = doc.getNumberOfPages();

@@ -13,6 +13,10 @@ import type {
 import { getDayShortLabel, classifyDayType, parseTimeToMinutes, roundHours } from './timesheetEngine';
 import { normalizeDate } from './excelEmployeeTemplate';
 import { DEFAULT_COMPANY_NAME_EN, getCompanySlug } from './companyBrandSync';
+import {
+  buildIndividualTimesheetWorkbook,
+  type IndividualTimesheetExcelOptions,
+} from './timesheetIndividualExcelSheet';
 
 export interface ParsedTimesheetRow {
   rowNumber: number;
@@ -280,81 +284,15 @@ export function convertParsedRowToDailyLine(
   };
 }
 
-export function exportTimesheetToExcel(sheet: TimesheetRecord, companyName?: string): void {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Monthly_Timesheet');
-  const showNight = sheet.totals.nightOtHours > 0;
-
-  ws.addRow([`${companyName || DEFAULT_COMPANY_NAME_EN} — Monthly Timesheet`]);
-  ws.addRow([`Employee: ${sheet.employeeName} (${sheet.empNo})`, `QID: ${sheet.qid}`, `Period: ${sheet.periodLabel}`]);
-  ws.addRow([
-    `Client: ${sheet.primaryClientName || '-'}`,
-    `Site: ${sheet.primarySiteName || '-'}`,
-    `Status: ${sheet.status}`,
-  ]);
-  ws.addRow([]);
-
-  const header = [
-    'Date',
-    'Day',
-    'Type',
-    'Client / Contractor',
-    'Site',
-    'In',
-    'Out',
-    'Break (h)',
-    'Total (h)',
-    'Normal (h)',
-    'Normal OT (h)',
-    ...(showNight ? ['Night OT (h)'] : []),
-    'Friday OT (h)',
-    'Holiday OT (h)',
-    'Remarks',
-  ];
-  ws.addRow(header);
-  ws.getRow(5).eachCell(c => {
-    c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+export function exportTimesheetToExcel(
+  sheet: TimesheetRecord,
+  companyName?: string,
+  options?: Omit<IndividualTimesheetExcelOptions, 'companyName'>
+): void {
+  const wb = buildIndividualTimesheetWorkbook(sheet, {
+    companyName: companyName || DEFAULT_COMPANY_NAME_EN,
+    ...options,
   });
-
-  for (const ln of sheet.lines) {
-    ws.addRow([
-      ln.date,
-      ln.dayLabel,
-      ln.attendanceFlag === 'Work' ? ln.dayType : ln.attendanceFlag,
-      ln.clientName || '-',
-      ln.siteName || '-',
-      ln.timeIn || (ln.directEntry ? 'Direct' : '-'),
-      ln.timeOut || '-',
-      ln.breakHours,
-      ln.totalHours,
-      ln.normalHours,
-      ln.normalOtHours,
-      ...(showNight ? [ln.nightOtHours] : []),
-      ln.fridayOtHours,
-      ln.holidayOtHours,
-      ln.remarks || '',
-    ]);
-  }
-
-  ws.addRow([
-    'TOTAL',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    sheet.totals.totalHours,
-    sheet.totals.normalHours,
-    sheet.totals.normalOtHours,
-    ...(showNight ? [sheet.totals.nightOtHours] : []),
-    sheet.totals.fridayOtHours,
-    sheet.totals.holidayOtHours,
-    '',
-  ]);
-
   const slug = getCompanySlug(companyName || DEFAULT_COMPANY_NAME_EN);
   downloadWorkbook(wb, `${slug}_Timesheet_${sheet.empNo}_${sheet.periodKey}.xlsx`);
 }

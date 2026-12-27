@@ -8,6 +8,7 @@ import type {
   TimesheetAttendanceFlag,
 } from '../../types/operationsTypes';
 import { resolveAssignmentOnDate } from '../../utils/clientRegisterUtils';
+import { isEmployeeActiveForDirectory } from '../../utils/monthlyInvoiceEngine';
 
 export interface BulkSiteEntryPayload {
   date: string;
@@ -81,7 +82,7 @@ export const TimesheetBulkSiteModal: React.FC<TimesheetBulkSiteModalProps> = ({
     const targetClientName = (selectedClient?.name || '').trim().toLowerCase();
     const targetSiteName = (selectedSite?.name || '').trim().toLowerCase();
 
-    return employees.map(emp => {
+    return employees.filter(isEmployeeActiveForDirectory).map(emp => {
       const dated = resolveAssignmentOnDate(assignments, emp.id, date);
       const effClientId = dated?.clientId || emp.clientId || '';
       const effClientName = (dated?.clientName || emp.clientName || '').trim().toLowerCase();
