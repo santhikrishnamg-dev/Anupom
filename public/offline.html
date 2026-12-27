@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Offline — Anupom Trading &amp; Contracting Company HRMIS</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        background: radial-gradient(circle at top, #172554 0%, #0f172a 55%, #020617 100%);
+        color: #f8fafc;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 20px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      }
+      .logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 16px;
+        background: #ffffff;
+        padding: 6px;
+        margin: 0 auto 16px;
+        display: block;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fcd34d;
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 12px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        line-height: 1.3;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #cbd5e1;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      button {
+        min-height: 44px;
+        width: 100%;
+        border-radius: 12px;
+        border: none;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        background: linear-gradient(135deg, #0284c7, #2563eb);
+        color: #ffffff;
+      }
+      button.secondary {
+        background: rgba(30, 41, 59, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        color: #e2e8f0;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="/pwa-192x192.png" alt="Anupom Trading &amp; Contracting Company Logo" class="logo" />
+      <div class="badge">You are currently offline</div>
+      <h1>Connection Unavailable</h1>
+      <p>
+        Anupom Trading &amp; Contracting Company HRMIS requires an internet connection to fetch this uncached page. Reconnect to Wi-Fi or mobile data and try again.
+      </p>
+      <div class="actions">
+        <button type="button" onclick="window.location.reload()">Try Again</button>
+        <button type="button" class="secondary" onclick="window.location.href='/'">Open Cached Portal</button>
+      </div>
+    </main>
+  </body>
+</html>

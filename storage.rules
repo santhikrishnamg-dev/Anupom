@@ -1,0 +1,44 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAllowedImageOrPdf() {
+      return request.resource.contentType.matches('image/.*') || 
+             request.resource.contentType == 'application/pdf';
+    }
+
+    function isUnder5MB() {
+      return request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // Employee photos, document attachments, and verification files
+    match /employees/{employeeId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isUnder5MB() && isAllowedImageOrPdf();
+    }
+
+    match /documents/{docId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isUnder5MB() && isAllowedImageOrPdf();
+    }
+
+    match /assets/{assetId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isUnder5MB() && isAllowedImageOrPdf();
+    }
+
+    match /backups/{fileName} {
+      allow read, write: if isSignedIn() && isUnder5MB();
+    }
+  }
+}

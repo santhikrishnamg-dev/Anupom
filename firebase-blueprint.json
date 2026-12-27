@@ -1,0 +1,2150 @@
+{
+  "entities": {
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee profile and employment record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "empNo": { "type": "string" },
+        "name": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "role": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "qid": { "type": "string" },
+        "basicSalary": { "type": "number" },
+        "status": { "type": "string" },
+        "username": { "type": "string" },
+        "loginEnabled": { "type": "boolean" },
+        "mustChangePassword": { "type": "boolean" },
+        "credentialIssuedAt": { "type": "string" },
+        "credentialIssuedBy": { "type": "string" },
+        "reportingManagerId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "empNo", "name", "department"]
+    },
+    "PettyCashStatement": {
+      "title": "PettyCashStatement",
+      "description": "Monthly Department Petty Cash Statement and Reconciliation Ledger",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "periodLabel": { "type": "string" },
+        "department": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "openingBalance": { "type": "number" },
+        "totalReceipts": { "type": "number" },
+        "totalPayments": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "status": { "type": "string" },
+        "preparedBy": { "type": "string" },
+        "preparedByDesignation": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approverDesignation": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "submittedBy": { "type": "string" },
+        "submissionNotes": { "type": "string" },
+        "gmApprovedAt": { "type": "string" },
+        "gmApprovedBy": { "type": "string" },
+        "gmComments": { "type": "string" },
+        "financeApprovedAt": { "type": "string" },
+        "financeApprovedBy": { "type": "string" },
+        "financeComments": { "type": "string" },
+        "revisionNotes": { "type": "string" },
+        "closedAt": { "type": "string" },
+        "closedBy": { "type": "string" },
+        "assignedUserId": { "type": "string" },
+        "notes": { "type": "string" },
+        "transactions": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "month", "year", "department", "openingBalance", "closingBalance", "status"]
+    },
+    "VisaRenewalRequisition": {
+      "title": "VisaRenewalRequisition",
+      "description": "HR Petty cash requisition for visa and residence renewal",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "reqNumber": { "type": "string" },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "periodLabel": { "type": "string" },
+        "date": { "type": "string" },
+        "fromDepartment": { "type": "string" },
+        "toDepartment": { "type": "string" },
+        "preparedBy": { "type": "string" },
+        "totalEmployees": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string" },
+        "items": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "reqNumber", "totalAmount", "status"]
+    },
+    "CompanyDepartment": {
+      "title": "CompanyDepartment",
+      "description": "Organizational department master record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "headOfDepartment": { "type": "string" },
+        "pettyCashCustodianId": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "HRMSyncDocument": {
+      "title": "HRMSyncDocument",
+      "description": "Consolidated state sync document for rapid cross-device coordination",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "syncedAt": { "type": "string" },
+        "lastUpdatedBy": { "type": "string" },
+        "payload": { "type": "string" }
+      },
+      "required": ["id", "syncedAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Firebase Auth user profile with Role-Based Access Control and Department association",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "hr", "manager", "employee"] },
+        "departmentId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["email", "role", "active"]
+    },
+    "PerformanceAppraisalRequest": {
+      "title": "PerformanceAppraisalRequest",
+      "description": "5-Stage Performance Appraisal Request from Site Incharge to PM, HR, Management, and Accounts Release",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requestNo": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "empNo": { "type": "string" },
+        "qid": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "project": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "currentBasicSalary": { "type": "number" },
+        "currentGrossSalary": { "type": "number" },
+        "appraisalType": { "type": "string" },
+        "cycle": { "type": "string" },
+        "proposedSalaryIncrementQAR": { "type": "number" },
+        "proposedBonusQAR": { "type": "number" },
+        "proposedNewGrossSalary": { "type": "number" },
+        "proposedNewDesignation": { "type": "string" },
+        "justification": { "type": "string" },
+        "effectiveDate": { "type": "string" },
+        "currentStage": { "type": "string" },
+        "status": { "type": "string" },
+        "siteInchargeStep": { "type": "object" },
+        "projectManagerStep": { "type": "object" },
+        "hrStep": { "type": "object" },
+        "managementStep": { "type": "object" },
+        "accountsStep": { "type": "object" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "requestNo", "employeeId", "employeeName", "currentStage", "status"]
+    },
+    "ApprovalWorkflowConfig": {
+      "title": "ApprovalWorkflowConfig",
+      "description": "Per-company module stage approval workflow rule and assigned approver configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "moduleKey": { "type": "string" },
+        "stageKey": { "type": "string" },
+        "stageLabel": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "order": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "scopeType": { "type": "string" },
+        "scopeValue": { "type": "string" },
+        "approver": { "type": "object" },
+        "backupApprover": { "type": "object" },
+        "notifyByEmail": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "moduleKey", "stageKey", "stageLabel", "order", "enabled", "scopeType", "approver"]
+    },
+    "ApprovalNotificationLog": {
+      "title": "ApprovalNotificationLog",
+      "description": "Log of workflow notification emails dispatched to assigned approvers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "moduleKey": { "type": "string" },
+        "recordId": { "type": "string" },
+        "recordRef": { "type": "string" },
+        "stageLabel": { "type": "string" },
+        "toEmail": { "type": "string" },
+        "toName": { "type": "string" },
+        "subject": { "type": "string" },
+        "status": { "type": "string" },
+        "sentAt": { "type": "string" },
+        "error": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "moduleKey", "recordId", "stageLabel", "toEmail", "toName", "status", "sentAt"]
+    },
+    "EmployeeFileChangeLog": {
+      "title": "EmployeeFileChangeLog",
+      "description": "Timestamped audit history of employee file creation, field updates, org chart assignments, and directory document actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "action": { "type": "string" },
+        "summary": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "recordedDate": { "type": "string" },
+        "recordedTime": { "type": "string" },
+        "changedBy": { "type": "string" },
+        "changedById": { "type": "string" },
+        "changedByRole": { "type": "string" },
+        "changes": { "type": "array" }
+      },
+      "required": ["id", "employeeId", "action", "timestamp", "changedBy"]
+    },
+    "AttendanceRegularization": {
+      "title": "AttendanceRegularization",
+      "description": "Employee attendance punch correction and overtime (OT) regularisation requests reviewed by HR/Management",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "date": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["Attendance Regularization", "Overtime Request", "Attendance + OT"] },
+        "requestedCheckIn": { "type": "string" },
+        "requestedCheckOut": { "type": "string" },
+        "requestedNormalOtHours": { "type": "number" },
+        "requestedSpecialOtHours": { "type": "number" },
+        "otType": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "requestedAt": { "type": "string" },
+        "requestedById": { "type": "string" },
+        "requestedByRole": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "type": "string" },
+        "rejectedBy": { "type": "string" },
+        "rejectedAt": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "hrRemarks": { "type": "string" },
+        "syncedToOvertimeRecordId": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "date", "reason", "status"]
+    },
+    "CompanyAsset": {
+      "title": "CompanyAsset",
+      "description": "Company vehicle fleet units and fixed equipment assets with daily depreciation and document renewal reminders",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "plateNumber": { "type": "string" },
+        "makeModel": { "type": "string" },
+        "modelYear": { "type": "number" },
+        "chassisNumber": { "type": "string" },
+        "fuelType": { "type": "string" },
+        "purchaseDate": { "type": "string" },
+        "valueQAR": { "type": "number" },
+        "value": { "type": "number" },
+        "annualDepreciationPct": { "type": "number" },
+        "salvageValueQAR": { "type": "number" },
+        "documentReminders": { "type": "array" },
+        "status": { "type": "string", "enum": ["Available", "Issued", "Under Maintenance", "Retired"] },
+        "assignedEmployeeId": { "type": "string" },
+        "assignedEmployeeName": { "type": "string" },
+        "assignedEmpNo": { "type": "string" },
+        "issueDate": { "type": "string" },
+        "expectedReturnDate": { "type": "string" },
+        "condition": { "type": "string", "enum": ["New", "Good", "Fair", "Damaged"] },
+        "storageLocation": { "type": "string" },
+        "department": { "type": "string" },
+        "project": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "assetCode", "name", "category", "status", "condition"]
+    },
+    "PayrollAuditLog": {
+      "title": "PayrollAuditLog",
+      "description": "Immutable cloud audit trail for payroll locking, reopening, HR/GM verification, overtime uploads, and adjustment edits",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "periodKey": { "type": "string" },
+        "month": { "type": "string" },
+        "year": { "type": "number" },
+        "timestamp": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": {
+          "type": "string",
+          "enum": [
+            "LOCK",
+            "REOPEN",
+            "SUBMIT_HR",
+            "VERIFY_HR",
+            "REVISION_REQUEST",
+            "ADJUSTMENT_EDIT",
+            "OVERTIME_UPLOAD",
+            "OVERTIME_EDIT",
+            "OVERTIME_DELETE",
+            "OVERTIME_CLEAR",
+            "BULK_UPLOAD",
+            "MATRIX_SAVE",
+            "BASELINE_LOCK"
+          ]
+        },
+        "reason": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeNo": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "beforeNetPool": { "type": "number" },
+        "afterNetPool": { "type": "number" },
+        "diffs": { "type": "array" },
+        "summary": { "type": "string" }
+      },
+      "required": ["id", "periodKey", "month", "year", "timestamp", "actorName", "actorRole", "action", "summary"]
+    },
+    "ManpowerRequisition": {
+      "title": "ManpowerRequisition",
+      "description": "Manpower Requisition Form (MRF) with dynamic New/Replacement fields, locked JD summary, and multi-tier approval workflow",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requisitionNo": { "type": "string" },
+        "requisitionDate": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["New Position", "Replacement"] },
+        "reason": { "type": "string" },
+        "department": { "type": "string" },
+        "requestedById": { "type": "string" },
+        "requestedByName": { "type": "string" },
+        "reportingManagerName": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "employmentType": { "type": "string", "enum": ["Permanent", "Contract", "Temporary"] },
+        "workLocation": { "type": "string" },
+        "vacancies": { "type": "number" },
+        "filledVacancies": { "type": "number" },
+        "requiredByDate": { "type": "string" },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "isBudgeted": { "type": "boolean" },
+        "budgetedCtcQAR": { "type": "number" },
+        "currentJdId": { "type": "string" },
+        "currentJdVersion": { "type": "number" },
+        "jdLocked": { "type": "boolean" },
+        "jdSummaryLength": { "type": "number" },
+        "jdFileName": { "type": "string" },
+        "minExperienceYears": { "type": "number" },
+        "maxExperienceYears": { "type": "number" },
+        "technicalSkillsCount": { "type": "number" },
+        "status": { "type": "string" },
+        "replacedEmployeeId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "requisitionNo", "requestType", "reason", "department", "jobTitle", "vacancies", "status"]
+    },
+    "RequisitionJD": {
+      "title": "RequisitionJD",
+      "description": "Versioned Job Description attached to a Manpower Requisition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requisitionId": { "type": "string" },
+        "version": { "type": "number" },
+        "isCurrent": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "jobTitle": { "type": "string" },
+        "purposeOfRole": { "type": "string" },
+        "keyResponsibilities": { "type": "string" },
+        "reportingLine": { "type": "string" },
+        "minimumEducation": { "type": "string" },
+        "minExperienceYears": { "type": "number" },
+        "maxExperienceYears": { "type": "number" },
+        "technicalSkills": { "type": "array" },
+        "softSkills": { "type": "array" },
+        "editedBy": { "type": "string" },
+        "editedAt": { "type": "string" }
+      },
+      "required": ["id", "requisitionId", "version", "isCurrent"]
+    },
+    "JDTemplate": {
+      "title": "JDTemplate",
+      "description": "Approved Job Description Template library indexed by job title, department, and grade",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "department": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "status": { "type": "string", "enum": ["Approved", "Draft", "Archived"] },
+        "version": { "type": "number" }
+      },
+      "required": ["id", "code", "jobTitle", "status"]
+    },
+    "RequisitionDocument": {
+      "title": "RequisitionDocument",
+      "description": "JD files and supporting documents attached to a Manpower Requisition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requisitionId": { "type": "string" },
+        "docType": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileType": { "type": "string" },
+        "fileSize": { "type": "number" },
+        "uploadedBy": { "type": "string" },
+        "uploadedAt": { "type": "string" }
+      },
+      "required": ["id", "requisitionId", "docType", "fileName"]
+    },
+    "ApprovalMatrixRule": {
+      "title": "ApprovalMatrixRule",
+      "description": "Configurable multi-tier approval matrix by department, request type, grade, and SLA hours",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ruleName": { "type": "string" },
+        "department": { "type": "string" },
+        "requestType": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "steps": { "type": "array" }
+      },
+      "required": ["id", "ruleName", "department", "steps"]
+    },
+    "RequisitionApprovalStep": {
+      "title": "RequisitionApprovalStep",
+      "description": "Approval step instance tracking SLA due date, escalation, reminders, and decision",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requisitionId": { "type": "string" },
+        "requisitionNo": { "type": "string" },
+        "stepOrder": { "type": "number" },
+        "stepKey": { "type": "string" },
+        "roleGroup": { "type": "string" },
+        "status": { "type": "string" },
+        "slaHours": { "type": "number" },
+        "dueAt": { "type": "string" }
+      },
+      "required": ["id", "requisitionId", "stepOrder", "roleGroup", "status"]
+    },
+    "RequisitionAuditLog": {
+      "title": "RequisitionAuditLog",
+      "description": "Immutable audit trail of requisition transitions, approvals, escalations, and JD/grade changes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requisitionId": { "type": "string" },
+        "requisitionNo": { "type": "string" },
+        "action": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "fieldChanges": { "type": "array" }
+      },
+      "required": ["id", "requisitionId", "action", "actorName", "timestamp"]
+    },
+    "PurchaseRequest": {
+      "title": "PurchaseRequest",
+      "description": "Internal Purchase Requisition (PR) with project metadata, line items, justification, and approval tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "prNumber": { "type": "string" },
+        "prSeq": { "type": "number" },
+        "requestDate": { "type": "string" },
+        "department": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterDesignation": { "type": "string" },
+        "projectName": { "type": "string" },
+        "projectCode": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "siteWarehouse": { "type": "string" },
+        "titleSubject": { "type": "string" },
+        "items": { "type": "array" },
+        "totalEstimatedAmount": { "type": "number" },
+        "status": { "type": "string" },
+        "linkedPoId": { "type": "string" },
+        "linkedPoNumber": { "type": "string" }
+      },
+      "required": ["id", "prNumber", "requestDate", "department", "requesterName", "projectName", "items", "status"]
+    },
+    "EmployeeActivity": {
+      "title": "EmployeeActivity",
+      "description": "Live employee login history, logout, personal details submission, and portal activity log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "category": { "type": "string", "enum": ["LOGIN", "LOGOUT", "PERSONAL_DETAILS", "ATTENDANCE", "LEAVE", "FINANCE", "SECURITY", "PORTAL"] },
+        "action": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "username": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "role": { "type": "string" },
+        "summary": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "deviceLabel": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "source": { "type": "string" }
+      },
+      "required": ["id", "actorUid", "timestamp", "category", "action", "summary", "status"]
+    },
+    "OnlineSession": {
+      "title": "OnlineSession",
+      "description": "Real-time active online employee session presence and heartbeat tracking",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "name": { "type": "string" },
+        "username": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "role": { "type": "string" },
+        "deviceLabel": { "type": "string" },
+        "loginAt": { "type": "string" },
+        "lastSeenAt": { "type": "string" },
+        "lastAction": { "type": "string" },
+        "isOnline": { "type": "boolean" }
+      },
+      "required": ["sessionId", "actorUid", "name", "role", "loginAt", "lastSeenAt", "isOnline"]
+    },
+    "PersonalDetailsLock": {
+      "title": "PersonalDetailsLock",
+      "description": "One-time employee self-service personal details and email verification submission lock state",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "submitted": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "submittedAt": { "type": "string" },
+        "submittedBy": { "type": "string" },
+        "unlockedAt": { "type": "string" },
+        "unlockedBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "personalData": { "type": "object" }
+      },
+      "required": ["employeeId", "submitted", "locked", "personalData"]
+    },
+    "FleetServiceRule": {
+      "title": "FleetServiceRule",
+      "description": "Per-vehicle recurring preventive service rule with km and month intervals",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "ruleName": { "type": "string" },
+        "category": { "type": "string" },
+        "intervalKm": { "type": "number" },
+        "intervalMonths": { "type": "number" },
+        "nextDueDate": { "type": "string" },
+        "nextDueOdometerKm": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "vehicleId", "ruleName", "category", "isActive"]
+    },
+    "FleetServiceRecord": {
+      "title": "FleetServiceRecord",
+      "description": "Vehicle service request and workshop completion record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "serviceNumber": { "type": "string" },
+        "serviceType": { "type": "string", "enum": ["Preventive", "Corrective", "Breakdown", "Inspection"] },
+        "status": { "type": "string", "enum": ["Scheduled", "In Workshop", "Completed", "Cancelled"] },
+        "workshopVendor": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "totalCostQAR": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "vehicleId", "serviceType", "status", "scheduledDate"]
+    },
+    "FleetMaintenanceRecord": {
+      "title": "FleetMaintenanceRecord",
+      "description": "Vehicle maintenance and repair history log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "date": { "type": "string" },
+        "maintenanceType": { "type": "string" },
+        "description": { "type": "string" },
+        "odometerKm": { "type": "number" },
+        "vendor": { "type": "string" },
+        "costQAR": { "type": "number" },
+        "warrantyCovered": { "type": "boolean" }
+      },
+      "required": ["id", "vehicleId", "date", "maintenanceType", "description", "costQAR"]
+    },
+    "FleetPartReplacement": {
+      "title": "FleetPartReplacement",
+      "description": "Vehicle parts replacement, warranty, tyre/battery position & inventory link",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "partName": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unitCostQAR": { "type": "number" },
+        "totalCostQAR": { "type": "number" },
+        "replacementDate": { "type": "string" },
+        "odometerKm": { "type": "number" },
+        "reason": { "type": "string", "enum": ["wear", "failure", "accident", "scheduled"] }
+      },
+      "required": ["id", "vehicleId", "partName", "category", "replacementDate", "totalCostQAR"]
+    },
+    "FleetAccidentCase": {
+      "title": "FleetAccidentCase",
+      "description": "Vehicle accident & Qatar MOI traffic incident case with insurance claim",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "caseNumber": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "dateTime": { "type": "string" },
+        "severity": { "type": "string", "enum": ["Minor", "Moderate", "Major", "Total loss"] },
+        "claimStatus": { "type": "string" },
+        "status": { "type": "string", "enum": ["Reported", "Under Investigation", "Repair In Progress", "Closed"] }
+      },
+      "required": ["id", "caseNumber", "vehicleId", "driverName", "dateTime", "severity", "status"]
+    },
+    "FleetFine": {
+      "title": "FleetFine",
+      "description": "Traffic fines and toll violations linked to vehicle & custody-resolved driver",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "date": { "type": "string" },
+        "violation": { "type": "string" },
+        "fineNumber": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "paid": { "type": "boolean" },
+        "deductFromSalaryFlag": { "type": "boolean" }
+      },
+      "required": ["id", "vehicleId", "driverName", "date", "violation", "amountQAR", "paid"]
+    },
+    "FleetFuelEntry": {
+      "title": "FleetFuelEntry",
+      "description": "Fuel refill & odometer log with auto efficiency and anomaly detection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "date": { "type": "string" },
+        "litres": { "type": "number" },
+        "pricePerLitreQAR": { "type": "number" },
+        "totalQAR": { "type": "number" },
+        "odometerKm": { "type": "number" }
+      },
+      "required": ["id", "vehicleId", "driverName", "date", "litres", "totalQAR", "odometerKm"]
+    },
+    "AssetTransferRequest": {
+      "title": "AssetTransferRequest",
+      "description": "Company asset custody transfer and issue workflow record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "transferNumber": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["Issue", "Transfer", "Location Change"] },
+        "toLocation": { "type": "string" },
+        "toCustodianId": { "type": "string" },
+        "toCustodianName": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending Current Custodian", "Pending Department Head", "Pending GM Approval", "Approved", "Rejected", "Cancelled"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "transferNumber", "assetId", "toLocation", "toCustodianId", "status"]
+    },
+    "AssetDisposalRequest": {
+      "title": "AssetDisposalRequest",
+      "description": "Asset disposal and write-off request with GM and Accounts verification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "disposalNumber": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "reason": { "type": "string", "enum": ["Sold", "Scrapped", "Lost", "Stolen", "Donated", "Obsolete"] },
+        "saleValueQAR": { "type": "number" },
+        "bookValueQAR": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending GM Approval", "Pending Accounts Verification", "Approved", "Rejected", "Cancelled"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "disposalNumber", "assetId", "reason", "status"]
+    },
+    "AssetAuditSession": {
+      "title": "AssetAuditSession",
+      "description": "Physical asset verification audit cycle session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "auditNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "cycleName": { "type": "string" },
+        "scopeType": { "type": "string" },
+        "scopeValue": { "type": "string" },
+        "status": { "type": "string", "enum": ["In Progress", "Completed", "Closed"] },
+        "totalExpected": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "auditNumber", "title", "status"]
+    },
+    "AssetAuditLine": {
+      "title": "AssetAuditLine",
+      "description": "Per-asset verification result inside an audit session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "auditId": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "result": { "type": "string", "enum": ["Pending", "Found", "Missing", "Damaged", "Wrong Location"] },
+        "actualLocation": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "auditId", "assetId", "result"]
+    },
+    "AssetProtocolSettings": {
+      "title": "AssetProtocolSettings",
+      "description": "Master locations, asset sub-categories, tag prefixes, audit cycle days, and written SOP sections",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "savedLocations": { "type": "array", "items": { "type": "string" } },
+        "auditCycleDays": { "type": "number" },
+        "requireTransferApproval": { "type": "boolean" }
+      },
+      "required": ["id"]
+    },
+    "SeparationRequest": {
+      "title": "SeparationRequest",
+      "description": "Employee separation, resignation, termination, Departmental Clearance Form (DCF), and final settlement workflow record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "refNo": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "project": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["Resignation", "Termination"] },
+        "status": { "type": "string" },
+        "currentApprovalStage": { "type": "string" },
+        "pendingApproverRole": { "type": "string" },
+        "assignedApprovers": { "type": "object" },
+        "dcf": { "type": "object" },
+        "settlement": { "type": "object" },
+        "approvalHistory": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "refNo", "employeeId", "employeeName", "status"]
+    },
+    "AccSettings": {
+      "title": "AccSettings",
+      "description": "Company accounting settings, default GL mappings, tax rates, thresholds, and approver assignments",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "baseCurrency": { "type": "string", "enum": ["QAR"] },
+        "fiscalYearStartMonth": { "type": "number" },
+        "defaultMappings": { "type": "object" },
+        "approvalThresholds": { "type": "object" },
+        "taxSettings": { "type": "object" },
+        "approvers": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "baseCurrency", "fiscalYearStartMonth"]
+    },
+    "AccAccount": {
+      "title": "AccAccount",
+      "description": "IFRS hierarchical Chart of Accounts node (Class > Group > Control > Posting)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "level": { "type": "string", "enum": ["Class", "Group", "Control", "Posting"] },
+        "type": { "type": "string", "enum": ["Asset", "Liability", "Equity", "Revenue", "COGS", "OperatingExpense", "FinanceOther"] },
+        "parentId": { "type": "string" },
+        "normalBalance": { "type": "string", "enum": ["Debit", "Credit"] },
+        "cashFlowClass": { "type": "string" },
+        "statementLine": { "type": "string" },
+        "allowManualPosting": { "type": "boolean" },
+        "costCentreRequired": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "hasTransactions": { "type": "boolean" },
+        "openingDebit": { "type": "number" },
+        "openingCredit": { "type": "number" },
+        "openingBalance": { "type": "number" }
+      },
+      "required": ["id", "code", "nameEn", "level", "type", "normalBalance", "active"]
+    },
+    "AccFiscalYear": {
+      "title": "AccFiscalYear",
+      "description": "Accounting fiscal year header and opening balance posting stamp",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "label": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "startMonth": { "type": "number" },
+        "status": { "type": "string", "enum": ["Open", "Closed"] },
+        "openingBalancesPosted": { "type": "boolean" }
+      },
+      "required": ["id", "code", "startDate", "endDate", "status"]
+    },
+    "AccPeriod": {
+      "title": "AccPeriod",
+      "description": "Monthly accounting period with Open / Soft-close / Hard-close governance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "fiscalYearCode": { "type": "string" },
+        "periodNumber": { "type": "number" },
+        "monthKey": { "type": "string" },
+        "label": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Soft-close", "Hard-close"] }
+      },
+      "required": ["id", "fiscalYearId", "periodNumber", "startDate", "endDate", "status"]
+    },
+    "AccCounter": {
+      "title": "AccCounter",
+      "description": "Transactional gapless document number sequence counter per doc type per fiscal year",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docType": { "type": "string" },
+        "docTypeLabel": { "type": "string" },
+        "fiscalYearCode": { "type": "string" },
+        "prefix": { "type": "string" },
+        "nextNumber": { "type": "number" },
+        "padding": { "type": "number" }
+      },
+      "required": ["id", "docType", "fiscalYearCode", "prefix", "nextNumber"]
+    },
+    "AccAuditLog": {
+      "title": "AccAuditLog",
+      "description": "Immutable append-only accounting audit trail record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "userName": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" }
+      },
+      "required": ["id", "userId", "userName", "timestamp", "action", "entityType", "entityId"]
+    },
+    "AccJournalVoucher": {
+      "title": "AccJournalVoucher",
+      "description": "Double-entry journal voucher with maker-checker approval and immutable posted state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "journalType": { "type": "string", "enum": ["Manual", "Recurring", "Reversing", "Adjusting", "Closing"] },
+        "status": { "type": "string", "enum": ["Draft", "Pending Approval", "Posted", "Reversed", "Rejected"] },
+        "sourceType": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "periodId": { "type": "string" },
+        "journalDate": { "type": "string" },
+        "currency": { "type": "string" },
+        "exchangeRate": { "type": "number" },
+        "totalDebitQAR": { "type": "number" },
+        "totalCreditQAR": { "type": "number" }
+      },
+      "required": ["id", "docNo", "journalType", "status", "sourceType", "sourceId", "periodId", "totalDebitQAR", "totalCreditQAR"]
+    },
+    "AccBalance": {
+      "title": "AccBalance",
+      "description": "Per-account per-period transactional and rollover debit/credit balances",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "periodId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "debitTotal": { "type": "number" },
+        "creditTotal": { "type": "number" },
+        "netChange": { "type": "number" }
+      },
+      "required": ["id", "fiscalYearId", "periodId", "accountId", "debitTotal", "creditTotal"]
+    },
+    "AccPostingLock": {
+      "title": "AccPostingLock",
+      "description": "Write-once idempotency lock preventing duplicate ledger postings for sourceType + sourceId",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "journalId": { "type": "string" },
+        "docNo": { "type": "string" }
+      },
+      "required": ["id", "sourceType", "sourceId", "journalId"]
+    },
+    "AccRecurringTemplate": {
+      "title": "AccRecurringTemplate",
+      "description": "Monthly recurring journal voucher template",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "templateName": { "type": "string" },
+        "currency": { "type": "string" },
+        "totalDebitQAR": { "type": "number" },
+        "totalCreditQAR": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "templateName", "totalDebitQAR", "totalCreditQAR"]
+    },
+    "AccCustomer": {
+      "title": "AccCustomer",
+      "description": "Accounts Receivable customer master record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "crNumber": { "type": "string" },
+        "taxId": { "type": "string" },
+        "paymentTermsDays": { "type": "number" },
+        "creditLimitQAR": { "type": "number" },
+        "receivableAccountId": { "type": "string" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "code", "nameEn", "receivableAccountId", "creditLimitQAR"]
+    },
+    "AccArInvoice": {
+      "title": "AccArInvoice",
+      "description": "Posted AR sales invoice, credit note, or read-only linked project_revenues invoice",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "kind": { "type": "string", "enum": ["Invoice", "CreditNote"] },
+        "source": { "type": "string", "enum": ["Manual", "ProjectRevenue"] },
+        "sourceProjectRevenueId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "grossAmountQAR": { "type": "number" },
+        "netReceivableQAR": { "type": "number" },
+        "balanceReceivableQAR": { "type": "number" },
+        "retentionBalanceQAR": { "type": "number" },
+        "status": { "type": "string" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "docNo", "kind", "customerId", "grossAmountQAR", "netReceivableQAR", "journalId"]
+    },
+    "AccArReceipt": {
+      "title": "AccArReceipt",
+      "description": "Customer receipt voucher including advances, retention releases, and PDC lifecycle tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "customerId": { "type": "string" },
+        "receiptKind": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "allocatedAmountQAR": { "type": "number" },
+        "unallocatedAmountQAR": { "type": "number" },
+        "pdcStatus": { "type": "string" },
+        "status": { "type": "string" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "docNo", "customerId", "amountQAR", "journalId"]
+    },
+    "AccArWriteOff": {
+      "title": "AccArWriteOff",
+      "description": "Bad-debt write-off request and Maker-Checker approval record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "customerId": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "useEclAllowance": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Pending Approval", "Posted", "Rejected"] },
+        "makerId": { "type": "string" },
+        "checkerId": { "type": "string" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "docNo", "invoiceId", "amountQAR", "status", "makerId"]
+    },
+    "AccArEclRun": {
+      "title": "AccArEclRun",
+      "description": "Immutable IFRS 9 expected credit loss (ECL) provision calculation and adjusting GL posting log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "asOfDate": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "periodId": { "type": "string" },
+        "totalExposureQAR": { "type": "number" },
+        "requiredEclQAR": { "type": "number" },
+        "existingAllowanceQAR": { "type": "number" },
+        "adjustmentQAR": { "type": "number" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "asOfDate", "requiredEclQAR", "adjustmentQAR"]
+    },
+    "AccVendorProfile": {
+      "title": "AccVendorProfile",
+      "description": "Supplier accounting overlay keyed by read-only Vendor.id (payable GL, IBAN, non-resident flag, WHT category)",
+      "type": "object",
+      "properties": {
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "payableAccountId": { "type": "string", "maxLength": 80 },
+        "paymentTermsDays": { "type": "number" },
+        "iban": { "type": "string", "maxLength": 40 },
+        "isNonResident": { "type": "boolean" },
+        "whtCategoryCode": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["vendorId", "payableAccountId", "isNonResident"]
+    },
+    "AccApBill": {
+      "title": "AccApBill",
+      "description": "Posted supplier purchase bill or debit note with optional read-only LPO linkage and retention tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string", "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["Bill", "DebitNote"] },
+        "vendorId": { "type": "string" },
+        "supplierInvoiceNoKey": { "type": "string" },
+        "grossAmountQAR": { "type": "number" },
+        "netPayableQAR": { "type": "number" },
+        "balancePayableQAR": { "type": "number" },
+        "status": { "type": "string", "enum": ["Posted", "Partially Paid", "Paid", "Reversed"] },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "docNo", "kind", "vendorId", "supplierInvoiceNoKey", "grossAmountQAR", "netPayableQAR", "journalId"]
+    },
+    "AccApPayment": {
+      "title": "AccApPayment",
+      "description": "Supplier payment, advance, or retention release voucher with WHT deduction and Maker != Checker approval",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "vendorId": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["Bank", "Cheque", "Transfer", "PDC"] },
+        "grossAmountQAR": { "type": "number" },
+        "whtAmountQAR": { "type": "number" },
+        "netDisbursedQAR": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending Approval", "Posted", "Rejected", "Reversed"] },
+        "makerId": { "type": "string" },
+        "checkerId": { "type": "string" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "vendorId", "grossAmountQAR", "status", "makerId"]
+    },
+    "AccBankAccount": {
+      "title": "AccBankAccount",
+      "description": "Corporate bank, cash, petty cash, or WPS account master linked to a posting GL account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "accountName": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["Bank", "Cash", "PettyCash", "WPS"] },
+        "iban": { "type": "string" },
+        "glAccountId": { "type": "string" }
+      },
+      "required": ["id", "code", "accountName", "accountType", "glAccountId"]
+    },
+    "AccBankStatement": {
+      "title": "AccBankStatement",
+      "description": "Imported CSV bank statement header for reconciliation against linked GL bank ledger",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "bankAccountId": { "type": "string" },
+        "glAccountId": { "type": "string" },
+        "statementLabel": { "type": "string" },
+        "closingBalanceQAR": { "type": "number" }
+      },
+      "required": ["id", "bankAccountId", "glAccountId", "statementLabel"]
+    },
+    "AccBankStatementLine": {
+      "title": "AccBankStatementLine",
+      "description": "Individual imported bank statement line and auto/manual GL journal match linkage",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "statementId": { "type": "string" },
+        "bankAccountId": { "type": "string" },
+        "txDate": { "type": "string" },
+        "matchStatus": { "type": "string", "enum": ["Unmatched", "Auto-Matched", "Manual-Matched"] },
+        "matchedJournalId": { "type": "string" }
+      },
+      "required": ["id", "statementId", "bankAccountId", "matchStatus"]
+    },
+    "AccCheque": {
+      "title": "AccCheque",
+      "description": "Received and issued cheque / post-dated cheque (PDC) register with lifecycle status and JV references",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chequeNo": { "type": "string" },
+        "direction": { "type": "string", "enum": ["Received", "Issued"] },
+        "amountQAR": { "type": "number" },
+        "chequeDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["Issued", "Presented", "Cleared", "Bounced", "Cancelled"] }
+      },
+      "required": ["id", "chequeNo", "direction", "amountQAR", "status"]
+    },
+    "AccBankTransfer": {
+      "title": "AccBankTransfer",
+      "description": "Immutable inter-bank / cash transfer voucher with optional bank charges fee",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "docNo": { "type": "string" },
+        "fromBankAccountId": { "type": "string" },
+        "toBankAccountId": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "docNo", "fromBankAccountId", "toBankAccountId", "amountQAR", "journalId"]
+    },
+    "AccSourcePosting": {
+      "title": "AccSourcePosting",
+      "description": "Immutable idempotency log linking read-only petty cash statements, visa requisitions, and monthly visa amortisations to posted journals",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sourceType": {
+          "type": "string",
+          "enum": [
+            "PETTY_CASH_STMT",
+            "VISA_REQ",
+            "VISA_AMORT",
+            "INVENTORY_RESTOCK",
+            "INVENTORY_ISSUE",
+            "FLEET_FUEL",
+            "FLEET_MAINT",
+            "FLEET_FINE",
+            "FLEET_ACCIDENT"
+          ]
+        },
+        "sourceId": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "sourceType", "sourceId", "amountQAR", "journalId"]
+    },
+    "AccAssetAccounting": {
+      "title": "AccAssetAccounting",
+      "description": "Fixed asset GL accounting overlay keyed by read-only CompanyAsset.id",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "costAccountId": { "type": "string" },
+        "accumDeprAccountId": { "type": "string" },
+        "deprExpenseAccountId": { "type": "string" },
+        "method": { "type": "string", "enum": ["StraightLine", "ReducingBalance"] },
+        "capitalised": { "type": "boolean" }
+      },
+      "required": ["assetId", "costAccountId", "accumDeprAccountId", "deprExpenseAccountId"]
+    },
+    "AccAssetCategoryMapping": {
+      "title": "AccAssetCategoryMapping",
+      "description": "Default fixed asset category-to-GL account mapping and book vs Qatar tax depreciation rates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "category": { "type": "string" },
+        "costAccountId": { "type": "string" },
+        "accumDeprAccountId": { "type": "string" },
+        "deprExpenseAccountId": { "type": "string" }
+      },
+      "required": ["id", "category", "costAccountId", "accumDeprAccountId", "deprExpenseAccountId"]
+    },
+    "AccAssetDepreciationRun": {
+      "title": "AccAssetDepreciationRun",
+      "description": "Immutable monthly fixed asset depreciation batch run record and FA journal reference",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "assetCount": { "type": "number" },
+        "totalDepreciationQAR": { "type": "number" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "monthKey", "assetCount", "totalDepreciationQAR", "journalId"]
+    },
+    "AccAssetDisposalPosting": {
+      "title": "AccAssetDisposalPosting",
+      "description": "Immutable fixed asset disposal derecognition and gain/loss GL posting record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assetId": { "type": "string" },
+        "costQAR": { "type": "number" },
+        "gainLossQAR": { "type": "number" },
+        "journalId": { "type": "string" }
+      },
+      "required": ["id", "assetId", "costQAR", "journalId"]
+    },
+    "AccAssetCwip": {
+      "title": "AccAssetCwip",
+      "description": "Capital Work-in-Progress (CWIP) project accumulator and transfer-to-PPE reference",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "accumulatedCostQAR": { "type": "number" },
+        "status": { "type": "string", "enum": ["In Progress", "Capitalised"] }
+      },
+      "required": ["id", "code", "title", "accumulatedCostQAR", "status"]
+    },
+    "AccPayrollPosting": {
+      "title": "AccPayrollPosting",
+      "description": "Immutable salary-confidential idempotent GL posting log for monthly payroll, WPS SIF clearing, EOSB movements, paid final settlements, leave/air-ticket accruals, staff loan disbursements, and prepaid Visa/QID/Ministry fees",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sourceType": {
+          "type": "string",
+          "enum": [
+            "PAYROLL_MONTH",
+            "PAYROLL_PAYMENT",
+            "EOSB_MOVEMENT",
+            "FINAL_SETTLEMENT",
+            "LEAVE_TICKET_ACCRUAL",
+            "LEAVE_SETTLEMENT",
+            "STAFF_LOAN_DISBURSE",
+            "HR_PREPAID_FEE",
+            "HR_PREPAID_AMORT"
+          ]
+        },
+        "sourceId": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "periodId": { "type": "string" },
+        "postingDate": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "journalId": { "type": "string" },
+        "journalDocNo": { "type": "string" },
+        "sifReference": { "type": "string" },
+        "postedBy": { "type": "string" },
+        "postedAt": { "type": "string" }
+      },
+      "required": ["id", "sourceType", "sourceId", "periodId", "postingDate", "amountQAR", "journalId", "journalDocNo", "postedBy", "postedAt"]
+    },
+    "AccTaxComputation": {
+      "title": "AccTaxComputation",
+      "description": "Qatar Law 24/2018 annual Corporate Income Tax computation schedule with ownership split, adjustments, maker-checker approval, and immutable posted provision",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "fiscalYearCode": { "type": "string" },
+        "periodStartDate": { "type": "string" },
+        "periodEndDate": { "type": "string" },
+        "filingDueDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["Draft", "Pending Approval", "Posted"] },
+        "accountingProfitQAR": { "type": "number" },
+        "totalNonDeductibleQAR": { "type": "number" },
+        "totalExemptIncomeQAR": { "type": "number" },
+        "bookDepreciationQAR": { "type": "number" },
+        "taxDepreciationQAR": { "type": "number" },
+        "depreciationDiffQAR": { "type": "number" },
+        "lossCarryForwardUsedQAR": { "type": "number" },
+        "adjustedTaxableIncomeQAR": { "type": "number" },
+        "qatariGccOwnershipPct": { "type": "number" },
+        "foreignOwnershipPct": { "type": "number" },
+        "foreignTaxableShareQAR": { "type": "number" },
+        "citRatePct": { "type": "number" },
+        "baseCitPayableQAR": { "type": "number" },
+        "pillarTwoEnabled": { "type": "boolean" },
+        "pillarTwoTopUpQAR": { "type": "number" },
+        "totalTaxPayableQAR": { "type": "number" },
+        "journalId": { "type": "string" },
+        "journalDocNo": { "type": "string" },
+        "makerId": { "type": "string" },
+        "submittedById": { "type": "string" },
+        "approvedById": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "fiscalYearId", "status", "citRatePct", "totalTaxPayableQAR"]
+    },
+    "AccWhtRemittance": {
+      "title": "AccWhtRemittance",
+      "description": "Immutable withholding tax remittance payment settled to the General Tax Authority (GTA) and posted to GL 2131",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "periodId": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "bankAccountId": { "type": "string" },
+        "whtPayableAccountId": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "journalId": { "type": "string" },
+        "journalDocNo": { "type": "string" },
+        "postedBy": { "type": "string" },
+        "postedAt": { "type": "string" }
+      },
+      "required": ["id", "monthKey", "periodId", "amountQAR", "referenceNo", "journalId", "postedBy", "postedAt"]
+    },
+    "AccVatEntry": {
+      "title": "AccVatEntry",
+      "description": "Immutable VAT ledger entry recorded only when the optional VAT regime toggle is enabled",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["Output", "Input", "Adjustment"] },
+        "taxCode": { "type": "string" },
+        "ratePct": { "type": "number" },
+        "entryDate": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "fiscalYearId": { "type": "string" },
+        "periodId": { "type": "string" },
+        "counterpartyName": { "type": "string" },
+        "invoiceRef": { "type": "string" },
+        "taxableAmountQAR": { "type": "number" },
+        "vatAmountQAR": { "type": "number" },
+        "journalId": { "type": "string" },
+        "journalDocNo": { "type": "string" },
+        "postedBy": { "type": "string" },
+        "postedAt": { "type": "string" }
+      },
+      "required": ["id", "entryType", "taxCode", "periodId", "taxableAmountQAR", "vatAmountQAR", "postedBy", "postedAt"]
+    },
+    "AccBudget": {
+      "title": "AccBudget",
+      "description": "Versioned fiscal year budget with monthly allocations by account, cost centre, and project, revision history, maker-checker approval, and immutable approved baselines",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[A-Za-z0-9_-]{3,80}$" },
+        "seriesId": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[A-Za-z0-9_-]{3,80}$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "fiscalYearId": { "type": "string" },
+        "fiscalYearCode": { "type": "string" },
+        "versionNumber": { "type": "integer" },
+        "versionLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Draft", "Pending Approval", "Approved", "Superseded"] },
+        "isActiveBaseline": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 300 },
+        "warningThresholdPct": { "type": "number" },
+        "criticalThresholdPct": { "type": "number" },
+        "totalRevenueQAR": { "type": "number" },
+        "totalCogsQAR": { "type": "number" },
+        "totalOpexQAR": { "type": "number" },
+        "totalOtherQAR": { "type": "number" },
+        "totalExpenseQAR": { "type": "number" },
+        "netBudgetQAR": { "type": "number" },
+        "makerId": { "type": "string" },
+        "submittedById": { "type": "string" },
+        "approvedById": { "type": "string" },
+        "lastActionById": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "seriesId", "name", "fiscalYearId", "versionNumber", "versionLabel", "status", "isActiveBaseline", "totalRevenueQAR", "totalExpenseQAR", "netBudgetQAR", "lastActionById"]
+    },
+    "AccRateSettings": {
+      "title": "AccRateSettings",
+      "description": "Effective-dated statutory and company policy rules & rates repository with annual review metadata and two-person statutory governance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "baseCurrency": { "type": "string", "enum": ["QAR"] },
+        "enforceMakerChecker": { "type": "boolean" },
+        "requireStatutorySecondApproval": { "type": "boolean" },
+        "reviewReminderMonths": { "type": "integer" },
+        "defaultsPackVersion": { "type": "string" },
+        "defaultsPackAppliedAt": { "type": "string" },
+        "rules": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "baseCurrency", "enforceMakerChecker", "requireStatutorySecondApproval", "reviewReminderMonths", "rules"]
+    },
+    "AccRuleChange": {
+      "title": "AccRuleChange",
+      "description": "Versioned change proposal, statutory maker-checker approval record, and immutable change history log for Rules & Rates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ruleKey": { "type": "string" },
+        "ruleType": { "type": "string" },
+        "code": { "type": "string" },
+        "label": { "type": "string" },
+        "category": { "type": "string", "enum": ["statutory", "policy"] },
+        "actionKind": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Applied"] },
+        "effectiveFrom": { "type": "string" },
+        "previousValue": {},
+        "proposedValue": {},
+        "reason": { "type": "string" },
+        "reference": { "type": "string" },
+        "versionId": { "type": "string" },
+        "proposerId": { "type": "string" },
+        "proposerUid": { "type": "string" },
+        "proposerName": { "type": "string" },
+        "approverId": { "type": "string" },
+        "approverUid": { "type": "string" },
+        "approverName": { "type": "string" },
+        "requestedAt": { "type": "string" },
+        "reviewedAt": { "type": "string" }
+      },
+      "required": ["id", "ruleKey", "ruleType", "code", "category", "status", "effectiveFrom", "proposerId", "proposerUid"]
+    },
+    "ManpowerRequirement": {
+      "title": "ManpowerRequirement",
+      "description": "Monthly project-level manpower requirement budget line item with Draft, Submitted, and Approved governance states",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectCode": { "type": "string" },
+        "projectName": { "type": "string" },
+        "division": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "roleOrDesignation": { "type": "string" },
+        "category": { "type": "string" },
+        "requiredHeadcount": { "type": "integer" },
+        "monthlyCostPerHeadQAR": { "type": "number" },
+        "totalBudgetedCostQAR": { "type": "number" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["Draft", "Submitted", "Approved"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "submittedBy": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "type": "string" }
+      },
+      "required": ["id", "projectId", "projectCode", "projectName", "monthKey", "roleOrDesignation", "requiredHeadcount", "status"]
+    },
+    "ManpowerPeriodLock": {
+      "title": "ManpowerPeriodLock",
+      "description": "Period lock record keyed by projectId__monthKey preventing unauthorized edits after approval lock",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectCode": { "type": "string" },
+        "projectName": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "locked": { "type": "boolean" },
+        "lockedBy": { "type": "string" },
+        "lockedByRole": { "type": "string" },
+        "lockedAt": { "type": "string" },
+        "unlockedBy": { "type": "string" },
+        "unlockedAt": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "projectId", "monthKey", "locked"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Registered Client or Contractor linked to AR customer master",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientCode": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "crNumber": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "billingAddress": { "type": "string" },
+        "paymentTermsDays": { "type": "number" },
+        "status": { "type": "string" },
+        "accCustomerId": { "type": "string" }
+      },
+      "required": ["id", "clientCode", "name", "type", "status"]
+    },
+    "ClientSiteRecord": {
+      "title": "ClientSiteRecord",
+      "description": "Project or Site under a Client/Contractor, optionally linked to CompanyProject",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "location": { "type": "string" },
+        "job": { "type": "string" },
+        "contractPoRef": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "status": { "type": "string" },
+        "companyProjectId": { "type": "string" }
+      },
+      "required": ["id", "clientId", "name", "status"]
+    },
+    "DesignationRateRecord": {
+      "title": "DesignationRateRecord",
+      "description": "Effective-dated approved billing rates per client, optional site, and designation (history preserved)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "siteId": { "type": "string" },
+        "designation": { "type": "string" },
+        "normalRate": { "type": "number" },
+        "normalOtRate": { "type": "number" },
+        "fridayOtRate": { "type": "number" },
+        "holidayOtRate": { "type": "number" },
+        "effectiveFrom": { "type": "string" },
+        "effectiveTo": { "type": "string" },
+        "approvalReference": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentDataUrl": { "type": "string" }
+      },
+      "required": ["id", "clientId", "designation", "normalRate", "effectiveFrom"]
+    },
+    "EmployeeAssignmentRecord": {
+      "title": "EmployeeAssignmentRecord",
+      "description": "Historical and active employee client/site assignments with from/to dates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "siteId": { "type": "string" },
+        "siteName": { "type": "string" },
+        "billingDesignation": { "type": "string" },
+        "fromDate": { "type": "string" },
+        "toDate": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "clientId", "fromDate"]
+    },
+    "EmployeeRateHistoryRecord": {
+      "title": "EmployeeRateHistoryRecord",
+      "description": "Confidential effective-dated salary hourly rate history per employee",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "payType": { "type": "string" },
+        "hourlyRate": { "type": "number" },
+        "effectiveFrom": { "type": "string" },
+        "effectiveTo": { "type": "string" },
+        "reason": { "type": "string" }
+      },
+      "required": ["id", "employeeId", "hourlyRate", "effectiveFrom"]
+    },
+    "TimesheetRecord": {
+      "title": "TimesheetRecord",
+      "description": "Monthly employee timesheet with split-shift daily lines, multi-client approvals, and audit log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "empNo": { "type": "string" },
+        "periodKey": { "type": "string" },
+        "periodStart": { "type": "string" },
+        "periodEnd": { "type": "string" },
+        "status": { "type": "string" },
+        "isPaid": { "type": "boolean" },
+        "isInvoiced": { "type": "boolean" },
+        "lines": { "type": "array" },
+        "totals": { "type": "object" },
+        "clientApprovals": { "type": "object" },
+        "auditLog": { "type": "array" }
+      },
+      "required": ["id", "employeeId", "periodKey", "status"]
+    },
+    "TimesheetSettings": {
+      "title": "TimesheetSettings",
+      "description": "Configurable daily normal hours, Ramadan window, Night OT window, warning threshold, and OT multipliers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "normalDailyHours": { "type": "number" },
+        "ramadanDailyHours": { "type": "number" },
+        "ramadanStartDate": { "type": "string" },
+        "ramadanEndDate": { "type": "string" },
+        "nightOtStart": { "type": "string" },
+        "nightOtEnd": { "type": "string" },
+        "maxHoursWarning": { "type": "number" },
+        "normalOtMultiplier": { "type": "number" },
+        "fridayOtMultiplier": { "type": "number" },
+        "holidayOtMultiplier": { "type": "number" }
+      },
+      "required": ["id", "normalDailyHours", "ramadanDailyHours"]
+    },
+    "ShiftTemplateRecord": {
+      "title": "ShiftTemplateRecord",
+      "description": "Default working time shift templates assigned by Site, Project, Client, or Location with effective dates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "scopeType": { "type": "string", "enum": ["Site", "Project", "Client", "Location"] },
+        "scopeId": { "type": "string" },
+        "scopeName": { "type": "string" },
+        "location": { "type": "string" },
+        "timeIn": { "type": "string" },
+        "timeOut": { "type": "string" },
+        "breakHours": { "type": "number" },
+        "weeklyOffDay": { "type": "number" },
+        "effectiveFrom": { "type": "string" },
+        "effectiveTo": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "name", "scopeType", "timeIn", "timeOut", "breakHours", "weeklyOffDay", "effectiveFrom", "isActive"]
+    },
+    "OtherChargeRateRecord": {
+      "title": "OtherChargeRateRecord",
+      "description": "Per-client/project equipment, tool rentals, and recharges with decimal quantities and duplicate-billing locks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "siteId": { "type": "string" },
+        "siteName": { "type": "string" },
+        "description": { "type": "string" },
+        "unit": { "type": "string", "enum": ["HR", "Day", "Month", "Lump Sum"] },
+        "quantity": { "type": "number" },
+        "unitRateQAR": { "type": "number" },
+        "billingPeriodKey": { "type": "string" },
+        "poRef": { "type": "string" },
+        "notes": { "type": "string" },
+        "billedInvoiceId": { "type": "string" },
+        "billedInvoiceNo": { "type": "string" },
+        "billedPeriodKey": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "clientId", "description", "unit", "quantity", "unitRateQAR", "billingPeriodKey"]
+    },
+    "PayrollSettings": {
+      "title": "PayrollSettings",
+      "description": "Hourly payroll OT multipliers and Qatar minimum wage flag threshold defaults",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "normalOtMultiplier": { "type": "number" },
+        "nightOtMultiplier": { "type": "number" },
+        "fridayOtMultiplier": { "type": "number" },
+        "holidayOtMultiplier": { "type": "number" },
+        "minWageBasicQAR": { "type": "number" },
+        "minWageHousingQAR": { "type": "number" },
+        "minWageFoodQAR": { "type": "number" }
+      },
+      "required": ["id", "normalOtMultiplier", "nightOtMultiplier", "fridayOtMultiplier", "holidayOtMultiplier"]
+    },
+    "MonthlyInvoiceRecord": {
+      "title": "MonthlyInvoiceRecord",
+      "description": "Monthly client invoice built from approved uninvoiced timesheets and approved designation rates (no VAT)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "invoiceNo": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "periodKey": { "type": "string" },
+        "periodStart": { "type": "string" },
+        "periodEnd": { "type": "string" },
+        "invoiceDate": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "grossTotalQAR": { "type": "number" },
+        "netReceivableQAR": { "type": "number" },
+        "balanceDueQAR": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Approved", "Issued", "Partially Paid", "Paid", "Cancelled"] }
+      },
+      "required": ["id", "invoiceNo", "clientId", "periodKey", "status"]
+    },
+    "MonthlyInvoiceCreditNoteRecord": {
+      "title": "MonthlyInvoiceCreditNoteRecord",
+      "description": "Immutable credit note issued against an issued Monthly Invoice",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "creditNoteNo": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "invoiceNo": { "type": "string" },
+        "clientId": { "type": "string" },
+        "amountQAR": { "type": "number" },
+        "reason": { "type": "string" },
+        "issueDate": { "type": "string" }
+      },
+      "required": ["id", "creditNoteNo", "invoiceId", "amountQAR", "reason"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "System user profiles, roles (admin, hr, manager, employee), and active status"
+    },
+    "/users/admin_init": {
+      "schema": { "type": "object", "properties": { "adminUid": { "type": "string" }, "adminEmail": { "type": "string" }, "createdAt": { "type": "string" } } },
+      "description": "Marker tracking initial system administrator establishment"
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/CompanyDepartment" },
+      "description": "Department configurations and hierarchy"
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employee directory records"
+    },
+    "/petty_cash_statements/{statementId}": {
+      "schema": { "$ref": "#/entities/PettyCashStatement" },
+      "description": "Department petty cash statements and monthly ledger records"
+    },
+    "/visa_requisitions/{requisitionId}": {
+      "schema": { "$ref": "#/entities/VisaRenewalRequisition" },
+      "description": "Visa renewal requisitions"
+    },
+    "/appraisal_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PerformanceAppraisalRequest" },
+      "description": "5-stage performance appraisal requests and approval history"
+    },
+    "/approval_workflow_configs/{configId}": {
+      "schema": { "$ref": "#/entities/ApprovalWorkflowConfig" },
+      "description": "Tenant approval workflow configurations and assigned approver mappings"
+    },
+    "/approval_notification_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ApprovalNotificationLog" },
+      "description": "Audit logs of workflow email notifications dispatched to approvers"
+    },
+    "/hrm_central_store/{storeDocId}": {
+      "schema": { "$ref": "#/entities/HRMSyncDocument" },
+      "description": "Centralized HRM database synchronized store for all business entities"
+    },
+    "/employee_change_logs/{logId}": {
+      "schema": { "$ref": "#/entities/EmployeeFileChangeLog" },
+      "description": "Date and time stamped change log entries for every employee file creation and update"
+    },
+    "/attendance_regularizations/{requestId}": {
+      "schema": { "$ref": "#/entities/AttendanceRegularization" },
+      "description": "Employee attendance and overtime regularisation requests with HR/Management approval tracking"
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/CompanyAsset" },
+      "description": "Company fleet vehicles and fixed assets with daily depreciation rates and document renewal reminders"
+    },
+    "/payroll_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PayrollAuditLog" },
+      "description": "Cloud audit history of payroll locks, reopenings, approvals, and edits"
+    },
+    "/manpower_requisition/{requisitionId}": {
+      "schema": { "$ref": "#/entities/ManpowerRequisition" },
+      "description": "Manpower Requisitions (MRF) with mandatory JD rule verification"
+    },
+    "/requisition_jd/{jdId}": {
+      "schema": { "$ref": "#/entities/RequisitionJD" },
+      "description": "Versioned Job Descriptions attached to Manpower Requisitions"
+    },
+    "/jd_template/{templateId}": {
+      "schema": { "$ref": "#/entities/JDTemplate" },
+      "description": "Approved Job Description Template Library"
+    },
+    "/requisition_documents/{docId}": {
+      "schema": { "$ref": "#/entities/RequisitionDocument" },
+      "description": "Uploaded JD files and supporting MRF documents"
+    },
+    "/approval_matrix/{ruleId}": {
+      "schema": { "$ref": "#/entities/ApprovalMatrixRule" },
+      "description": "Configurable Manpower Requisition approval matrix rules"
+    },
+    "/requisition_approvals/{stepId}": {
+      "schema": { "$ref": "#/entities/RequisitionApprovalStep" },
+      "description": "Per-step SLA and approval tracking records for MRFs"
+    },
+    "/requisition_audit_log/{logId}": {
+      "schema": { "$ref": "#/entities/RequisitionAuditLog" },
+      "description": "Immutable MRF action and field-change audit log"
+    },
+    "/purchase_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PurchaseRequest" },
+      "description": "Official Anupom Trading & Contracting Company Purchase Requisitions (PR) linked to Purchase Orders"
+    },
+    "/employee_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/EmployeeActivity" },
+      "description": "Live employee login history, logout, personal details submission, and portal activity log"
+    },
+    "/online_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/OnlineSession" },
+      "description": "Real-time active employee session presence and heartbeat tracking"
+    },
+    "/personal_details_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/PersonalDetailsLock" },
+      "description": "One-time employee personal details and email lock state (admin-only unlock/edit after submit)"
+    },
+    "/fleet_service_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/FleetServiceRule" },
+      "description": "Per-vehicle recurring preventive service interval rules"
+    },
+    "/fleet_service_records/{recordId}": {
+      "schema": { "$ref": "#/entities/FleetServiceRecord" },
+      "description": "Vehicle service requests and workshop repair jobs"
+    },
+    "/fleet_maintenance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/FleetMaintenanceRecord" },
+      "description": "Vehicle maintenance and repair logs"
+    },
+    "/fleet_part_replacements/{partId}": {
+      "schema": { "$ref": "#/entities/FleetPartReplacement" },
+      "description": "Vehicle parts replacement, warranty, tyre/battery tracker, and stock linkage"
+    },
+    "/fleet_accident_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/FleetAccidentCase" },
+      "description": "Vehicle accident & Qatar MOI traffic incident cases and insurance claims"
+    },
+    "/fleet_fines/{fineId}": {
+      "schema": { "$ref": "#/entities/FleetFine" },
+      "description": "Vehicle traffic fines and toll register with driver custody attribution"
+    },
+    "/fleet_fuel_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FleetFuelEntry" },
+      "description": "Vehicle fuel refill & odometer logs"
+    },
+    "/assetTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/AssetTransferRequest" },
+      "description": "Company asset custody transfer and multi-stage approval requests"
+    },
+    "/assetDisposals/{disposalId}": {
+      "schema": { "$ref": "#/entities/AssetDisposalRequest" },
+      "description": "Company asset disposal and write-off approval records"
+    },
+    "/assetAudits/{auditId}": {
+      "schema": { "$ref": "#/entities/AssetAuditSession" },
+      "description": "Physical verification and audit sessions"
+    },
+    "/assetAuditLines/{lineId}": {
+      "schema": { "$ref": "#/entities/AssetAuditLine" },
+      "description": "Per-asset verification results during physical audits"
+    },
+    "/assetSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AssetProtocolSettings" },
+      "description": "Asset protocol SOP, master locations, sub-categories, and tag prefixes"
+    },
+    "/separation_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SeparationRequest" },
+      "description": "Multi-stage employee separation, Departmental Clearance Form (DCF), and final settlement records"
+    },
+    "/acc_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AccSettings" },
+      "description": "Accounting module configuration, default account mappings, tax rates, thresholds, and approvers"
+    },
+    "/acc_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AccAccount" },
+      "description": "IFRS Chart of Accounts hierarchy and opening balances"
+    },
+    "/acc_fiscal_years/{yearId}": {
+      "schema": { "$ref": "#/entities/AccFiscalYear" },
+      "description": "Accounting fiscal years and opening balance posting stamps"
+    },
+    "/acc_periods/{periodId}": {
+      "schema": { "$ref": "#/entities/AccPeriod" },
+      "description": "Monthly accounting periods with Open / Soft-close / Hard-close states"
+    },
+    "/acc_counters/{counterId}": {
+      "schema": { "$ref": "#/entities/AccCounter" },
+      "description": "Transactional gapless document numbering sequences"
+    },
+    "/acc_journals/{journalId}": {
+      "schema": { "$ref": "#/entities/AccJournalVoucher" },
+      "description": "Double-entry journal vouchers with immutable posted entries"
+    },
+    "/acc_balances/{balanceId}": {
+      "schema": { "$ref": "#/entities/AccBalance" },
+      "description": "Per-account per-period GL balances and year-end rollover opening snapshots"
+    },
+    "/acc_posting_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/AccPostingLock" },
+      "description": "Write-once idempotency locks keyed by sourceType + sourceId"
+    },
+    "/acc_recurring_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/AccRecurringTemplate" },
+      "description": "Monthly recurring journal voucher templates"
+    },
+    "/acc_audit_log/{logId}": {
+      "schema": { "$ref": "#/entities/AccAuditLog" },
+      "description": "Immutable accounting audit trail"
+    },
+    "/acc_customers/{customerId}": {
+      "schema": { "$ref": "#/entities/AccCustomer" },
+      "description": "Accounts Receivable customer master directory"
+    },
+    "/acc_ar_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/AccArInvoice" },
+      "description": "Posted AR sales invoices, credit notes, and read-only linked project_revenues references"
+    },
+    "/acc_ar_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/AccArReceipt" },
+      "description": "Posted customer receipt vouchers, unallocated advances, retention releases, and PDC status register"
+    },
+    "/acc_ar_writeoffs/{writeOffId}": {
+      "schema": { "$ref": "#/entities/AccArWriteOff" },
+      "description": "Bad-debt write-off approval workflow requests enforcing Maker != Checker"
+    },
+    "/acc_ar_ecl_runs/{runId}": {
+      "schema": { "$ref": "#/entities/AccArEclRun" },
+      "description": "Immutable IFRS 9 expected credit loss provision runs and linked adjusting journals"
+    },
+    "/acc_vendor_profiles/{vendorId}": {
+      "schema": { "$ref": "#/entities/AccVendorProfile" },
+      "description": "Accounts Payable accounting overlays keyed by read-only vendors master"
+    },
+    "/acc_ap_bills/{billId}": {
+      "schema": { "$ref": "#/entities/AccApBill" },
+      "description": "Posted AP purchase bills and debit notes (manual or converted from read-only LPOs)"
+    },
+    "/acc_ap_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/AccApPayment" },
+      "description": "Supplier payment vouchers, advances, WHT deductions, and Maker != Checker approvals"
+    },
+    "/acc_bank_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AccBankAccount" },
+      "description": "Bank, cash, petty cash, and WPS accounts linked to GL posting accounts"
+    },
+    "/acc_bank_statements/{statementId}": {
+      "schema": { "$ref": "#/entities/AccBankStatement" },
+      "description": "Imported CSV bank statement reconciliation headers"
+    },
+    "/acc_bank_statement_lines/{lineId}": {
+      "schema": { "$ref": "#/entities/AccBankStatementLine" },
+      "description": "Bank statement lines and auto/manual GL match status"
+    },
+    "/acc_cheques/{chequeId}": {
+      "schema": { "$ref": "#/entities/AccCheque" },
+      "description": "Cheque and post-dated cheque (PDC) maturity and status register"
+    },
+    "/acc_bank_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/AccBankTransfer" },
+      "description": "Immutable inter-bank transfer vouchers"
+    },
+    "/acc_source_postings/{postingId}": {
+      "schema": { "$ref": "#/entities/AccSourcePosting" },
+      "description": "Idempotent GL posting log for read-only petty cash statements and visa requisitions"
+    },
+    "/acc_asset_accounting/{assetId}": {
+      "schema": { "$ref": "#/entities/AccAssetAccounting" },
+      "description": "Fixed asset GL accounting overlays keyed by read-only assets master"
+    },
+    "/acc_asset_category_mappings/{mapId}": {
+      "schema": { "$ref": "#/entities/AccAssetCategoryMapping" },
+      "description": "Category-to-GL default mappings and book vs tax depreciation rates"
+    },
+    "/acc_asset_depreciation_runs/{runId}": {
+      "schema": { "$ref": "#/entities/AccAssetDepreciationRun" },
+      "description": "Immutable monthly fixed asset depreciation posting runs"
+    },
+    "/acc_asset_disposal_postings/{disposalId}": {
+      "schema": { "$ref": "#/entities/AccAssetDisposalPosting" },
+      "description": "Immutable fixed asset disposal derecognition and gain/loss postings"
+    },
+    "/acc_asset_cwip/{cwipId}": {
+      "schema": { "$ref": "#/entities/AccAssetCwip" },
+      "description": "Capital Work-in-Progress accumulator and transfer-to-PPE records"
+    },
+    "/acc_payroll_postings/{postingId}": {
+      "schema": { "$ref": "#/entities/AccPayrollPosting" },
+      "description": "Immutable salary-confidential GL posting records for payroll, WPS payments, EOSB, final settlements, leave/air-ticket accruals, loans, and prepaid HR fees"
+    },
+    "/acc_tax_computations/{compId}": {
+      "schema": { "$ref": "#/entities/AccTaxComputation" },
+      "description": "Annual Corporate Income Tax computation schedules with maker-checker workflow and permanent retention once posted"
+    },
+    "/acc_wht_remittances/{remitId}": {
+      "schema": { "$ref": "#/entities/AccWhtRemittance" },
+      "description": "Immutable withholding tax remittance vouchers clearing GL 2131 to bank/cash"
+    },
+    "/acc_vat_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/AccVatEntry" },
+      "description": "Immutable input/output/adjustment VAT return entries (active only when VAT toggle is enabled)"
+    },
+    "/acc_budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/AccBudget" },
+      "description": "Versioned fiscal year budgets by account, cost centre, project, and month with revision history and maker-checker baseline approval"
+    },
+    "/acc_rate_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AccRateSettings" },
+      "description": "Effective-dated statutory and company policy rules & rates repository"
+    },
+    "/acc_rule_changes/{changeId}": {
+      "schema": { "$ref": "#/entities/AccRuleChange" },
+      "description": "Statutory maker-checker rule change proposals and immutable rule history log"
+    },
+    "/manpower_plans/{planId}": {
+      "schema": { "$ref": "#/entities/ManpowerRequirement" },
+      "description": "Monthly project manpower planning budget requirements feeding HRMIS variance reporting once Approved"
+    },
+    "/manpower_period_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/ManpowerPeriodLock" },
+      "description": "Period locks preventing edits or uploads to locked project-month manpower plans"
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Registered Clients and Contractors linked to Accounts Receivable customers"
+    },
+    "/client_sites/{siteId}": {
+      "schema": { "$ref": "#/entities/ClientSiteRecord" },
+      "description": "Projects and Sites nested under Clients/Contractors"
+    },
+    "/client_designation_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/DesignationRateRecord" },
+      "description": "Effective-dated approved billing rates per client, site, and designation (never overwritten)"
+    },
+    "/employee_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/EmployeeAssignmentRecord" },
+      "description": "Employee client/site assignment history records"
+    },
+    "/employee_rate_history/{historyId}": {
+      "schema": { "$ref": "#/entities/EmployeeRateHistoryRecord" },
+      "description": "Confidential employee hourly salary rate history records"
+    },
+    "/timesheets/{timesheetId}": {
+      "schema": { "$ref": "#/entities/TimesheetRecord" },
+      "description": "Monthly employee timesheets with OT calculations, multi-client approvals, and audit logs"
+    },
+    "/timesheet_settings/{docId}": {
+      "schema": { "$ref": "#/entities/TimesheetSettings" },
+      "description": "Company-wide timesheet rules, limits, Ramadan period, Night OT window, and multipliers"
+    },
+    "/shift_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/ShiftTemplateRecord" },
+      "description": "Shift templates assigning default working hours by Site, Project, Client, or Location"
+    },
+    "/payroll_settings/{docId}": {
+      "schema": { "$ref": "#/entities/PayrollSettings" },
+      "description": "Hourly payroll OT multipliers and Qatar minimum wage flag threshold defaults"
+    },
+    "/monthly_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/MonthlyInvoiceRecord" },
+      "description": "Monthly client invoices built from approved timesheet lines (ATC-INV-YYYYMM-0001)"
+    },
+    "/monthly_invoice_credit_notes/{cnId}": {
+      "schema": { "$ref": "#/entities/MonthlyInvoiceCreditNoteRecord" },
+      "description": "Immutable credit notes issued against monthly invoices (ATC-CN-YYYYMM-0001)"
+    },
+    "/other_charges/{chargeId}": {
+      "schema": { "$ref": "#/entities/OtherChargeRateRecord" },
+      "description": "Per-client/project equipment rentals and recharges billed once per period on Monthly Invoices"
+    },
+    "/project_cost_categories/{categoryId}": {
+      "description": "Editable cost categories (direct and overhead) for Project Cost Register"
+    },
+    "/project_costs/{costId}": {
+      "description": "Project cost ledger entries deduplicated by sourceKey across payroll, PO/AP bills, petty cash, fleet, assets, manual entries, and allocations"
+    },
+    "/project_contracts/{contractId}": {
+      "description": "Project contract terms including expiry, payment days, retention, governing law, dispute clause, signed copy, and interest/penalty gating"
+    },
+    "/legal_recovery_cases/{caseId}": {
+      "description": "Overdue invoice legal recovery pipeline records with stage history, legal costs, disputed flag, and finance-approved doubtful debt provisions"
+    },
+    "/legal_recovery_templates/{templateId}": {
+      "description": "Editable recovery letter templates marked Review with legal counsel before use"
+    },
+    "/legal_recovery_settings/{docId}": {
+      "description": "Configurable day triggers and defaults for Legal Recovery workflow"
+    },
+    "/invoice_tracker_entries/{entryId}": {
+      "description": "Invoice client-submission, acknowledgment, dispute, and follow-up tracking entries overlaid on Monthly Invoices"
+    }
+  }
+}

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Anupom Trading &amp; Contracting Company - Qatar Labour Law Compliant HRMIS</title>
+    <meta name="description" content="Qatar Labour Law compliant HR Management System for Anupom Trading &amp; Contracting Company." />
+    <meta property="og:title" content="Anupom Trading &amp; Contracting Company - Qatar Labour Law Compliant HRMIS" />
+    <meta property="og:description" content="Qatar Labour Law compliant HR Management System for Anupom Trading &amp; Contracting Company." />
+    <meta name="theme-color" content="#0f172a" />
+    <script>
+      (function () {
+        try {
+          var validPalettes = [
+            'aurora-glass',
+            'midnight-glass',
+            'ocean-breeze',
+            'sunset-glow',
+            'forest-mist',
+            'aurora-light',
+            'crystal-wave',
+            'executive-light',
+            'obsidian-gold',
+            'sapphire-navy',
+            'emerald-pine',
+            'qatar-maroon',
+            'amethyst-slate',
+            'nordic-light',
+            'sand-gold-light'
+          ];
+          var lightPalettes = ['aurora-light', 'crystal-wave', 'executive-light', 'nordic-light', 'sand-gold-light'];
+          var savedPalette = localStorage.getItem('anupom_theme_palette');
+          var legacyTheme = localStorage.getItem('anupom_theme');
+          var palette = (savedPalette && validPalettes.indexOf(savedPalette) !== -1)
+            ? savedPalette
+            : (legacyTheme === 'light' ? 'aurora-light' : 'midnight-glass');
+
+          var html = document.documentElement;
+          html.setAttribute('data-theme', palette);
+
+          var reduceEffects = localStorage.getItem('anupom_aurora_reduce_effects') === 'true';
+          html.setAttribute('data-reduce-effects', reduceEffects ? 'true' : 'false');
+
+          if (palette === 'aurora-glass') {
+            var auroraPref = localStorage.getItem('anupom_aurora_mode') || 'auto';
+            if (auroraPref !== 'light' && auroraPref !== 'dark' && auroraPref !== 'auto') {
+              auroraPref = 'auto';
+            }
+            var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var resolved = auroraPref === 'auto' ? (sysDark ? 'dark' : 'light') : auroraPref;
+            html.setAttribute('data-mode', resolved);
+            html.setAttribute('data-aurora-mode-pref', auroraPref);
+            html.style.colorScheme = resolved;
+            if (resolved === 'light') {
+              html.classList.add('light');
+              html.style.backgroundColor = '#F4F7FB';
+              html.style.color = '#0F172A';
+            } else {
+              html.classList.remove('light');
+              html.style.backgroundColor = '#0B0A1F';
+              html.style.color = '#F5F3FF';
+            }
+          } else if (lightPalettes.indexOf(palette) !== -1) {
+            html.classList.add('light');
+            html.style.colorScheme = 'light';
+          } else {
+            html.classList.remove('light');
+            html.style.colorScheme = 'dark';
+          }
+        } catch (e) {
+          // Ignore storage/matchMedia errors pre-paint
+        }
+      })();
+    </script>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Anupom HR" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      #pwa-standalone-splash {
+        display: none;
+      }
+      @media all and (display-mode: standalone) {
+        #pwa-standalone-splash {
+          position: fixed;
+          inset: 0;
+          z-index: 99999;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          background: radial-gradient(circle at top, #172554 0%, #0f172a 60%, #020617 100%);
+          color: #f8fafc;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+          transition: opacity 0.28s ease-out;
+        }
+        #pwa-standalone-splash.pwa-splash-hidden {
+          opacity: 0;
+          pointer-events: none;
+        }
+      }
+    </style>
+    <script>
+      // Gracefully ignore Vite development HMR WebSocket connection errors in sandbox iframe environment
+      window.addEventListener('error', function (event) {
+        if (
+          event.message &&
+          (event.message.includes('WebSocket') ||
+           event.message.includes('createWebSocketModuleRunnerTransport'))
+        ) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+        }
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event.reason;
+        var msg = (reason && (reason.message || String(reason))) || '';
+        if (
+          msg.includes('WebSocket') ||
+          msg.includes('createWebSocketModuleRunnerTransport')
+        ) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+        }
+      }, true);
+    </script>
+  </head>
+  <body>
+    <div id="pwa-standalone-splash" aria-hidden="true">
+      <img
+        src="/pwa-192x192.png"
+        alt="Anupom Trading &amp; Contracting Company Logo"
+        width="76"
+        height="76"
+        style="border-radius: 18px; background: #ffffff; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.4);"
+      />
+      <div style="text-align: center;">
+        <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.01em;">Anupom Trading &amp; Contracting Company</div>
+        <div style="font-size: 12px; color: #38bdf8; margin-top: 2px;">Enterprise HRMIS • Qatar</div>
+      </div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

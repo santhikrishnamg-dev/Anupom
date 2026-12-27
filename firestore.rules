@@ -1,0 +1,2119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? userDoc().role
+        : null;
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().active == true;
+    }
+
+    function isDesignatedSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.superAdmin == true
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return (isActiveUser() && userRole() == 'admin') || isDesignatedSuperAdmin();
+    }
+
+    function isHR() {
+      return isAdmin() || (isActiveUser() && (userRole() == 'admin' || userRole() == 'hr'));
+    }
+
+    function isManagerOrAbove() {
+      return isAdmin() || (isActiveUser() && (userRole() == 'admin' || userRole() == 'hr' || userRole() == 'manager'));
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasAdminInit() {
+      return exists(/databases/$(database)/documents/users/admin_init);
+    }
+
+    // ----------------------------------------------------------
+    // USERS – first-admin bootstrap allowed exactly once
+    // ----------------------------------------------------------
+    match /users/{userId} {
+      allow read: if userId == 'admin_init' || (isSignedIn() && (
+        isOwner(userId) ||
+        isHR()
+      ));
+
+      allow create: if isSignedIn() && (
+        (
+          isOwner(userId) &&
+          request.resource.data.role == 'employee' &&
+          (!('appRole' in request.resource.data) || request.resource.data.appRole == 'Employee')
+        ) ||
+        isAdmin() ||
+        (
+          !hasAdminInit() &&
+          userId == request.auth.uid &&
+          request.resource.data.role == 'admin' &&
+          request.resource.data.active == true
+        ) ||
+        (
+          !hasAdminInit() &&
+          userId == 'admin_init'
+        )
+      );
+
+      allow update: if isAdmin() ||
+        (isOwner(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'active']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['appRole']) ||
+            (!('appRole' in resource.data) && request.resource.data.appRole == 'Employee')
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ----------------------------------------------------------
+    // CENTRAL LEDGER – payroll adjustments, approvals, OT, full backup
+    // Without this rule, payroll/WPS saves never reach the cloud and
+    // disappear after re-login on another day/device.
+    // ----------------------------------------------------------
+    match /hrm_central_store/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    // ----------------------------------------------------------
+    // EMPLOYEES
+    // ----------------------------------------------------------
+    match /employees/{employeeId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR();
+      allow delete: if isAdmin();
+    }
+
+    // ----------------------------------------------------------
+    // PAYROLL & FINANCE
+    // ----------------------------------------------------------
+    match /payroll/{docId} {
+      allow read: if isHR();
+      allow write: if isHR();
+    }
+
+    match /finance/{docId} {
+      allow read, write: if isHR();
+    }
+
+    match /petty_cash_statements/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() || isManagerOrAbove();
+      allow delete: if isAdmin() || isHR();
+    }
+
+    // ----------------------------------------------------------
+    // LEAVE / SEPARATION / SETTLEMENTS
+    // ----------------------------------------------------------
+    match /leave/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isHR();
+    }
+
+    match /leave_requests/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isHR() || isManagerOrAbove();
+    }
+
+    match /leave_salary_settlements/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    function isValidSeparationDocId(docId) {
+      return docId is string && docId.size() >= 1 && docId.size() <= 160;
+    }
+
+    function isValidSeparationRecord(data) {
+      return data.keys().hasAll(['id', 'refNo', 'employeeId', 'employeeName', 'status']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.refNo is string && data.refNo.size() >= 3 && data.refNo.size() <= 64 &&
+        data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 160 &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 80;
+    }
+
+    match /separation_requests/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidSeparationDocId(docId) && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true)
+          ? (isHR() || isAdmin())
+          : isValidSeparationRecord(request.resource.data)
+      );
+      allow delete: if isAdmin() || isHR();
+    }
+
+    match /final_settlements/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /loans/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    // ----------------------------------------------------------
+    // ATTENDANCE
+    // ----------------------------------------------------------
+    match /attendance/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR() || isManagerOrAbove();
+    }
+
+    match /attendance_records/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR() || isManagerOrAbove();
+    }
+
+    match /attendance_regularizations/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (
+        isHR() || isManagerOrAbove() || (
+          request.resource.data.employeeId is string &&
+          request.resource.data.employeeId.size() <= 128 &&
+          request.resource.data.date is string &&
+          request.resource.data.date.size() <= 32 &&
+          request.resource.data.status == 'Pending' &&
+          request.resource.data.reason is string &&
+          request.resource.data.reason.size() <= 512
+        )
+      );
+      allow update, delete: if isHR() || isManagerOrAbove();
+    }
+
+    // ----------------------------------------------------------
+    // DOCUMENTS / VAULT
+    // ----------------------------------------------------------
+    match /documents/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    // ----------------------------------------------------------
+    // COMPANY / SETTINGS / MASTER DATA
+    // ----------------------------------------------------------
+    match /company/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    match /departments/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /designations/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /branches/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /holidays/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /projects/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isManagerOrAbove();
+    }
+
+    match /manpower_plans/{planId} {
+      allow read: if isSignedIn();
+      allow create, update: if isManagerOrAbove()
+        && request.resource.data.id == planId
+        && request.resource.data.projectId is string
+        && request.resource.data.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.roleOrDesignation is string
+        && request.resource.data.requiredHeadcount is int
+        && request.resource.data.requiredHeadcount >= 0
+        && request.resource.data.status in ['Draft', 'Submitted', 'Approved'];
+      allow delete: if isHR();
+    }
+
+    match /manpower_period_locks/{lockId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR()
+        && request.resource.data.id == lockId
+        && request.resource.data.projectId is string
+        && request.resource.data.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.locked is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /project_revenues/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /work_locations/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /daily_progress_reports/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // ----------------------------------------------------------
+    // PROCUREMENT / ASSETS / INVENTORY
+    // ----------------------------------------------------------
+    match /purchase_requests/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /purchase_orders/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR() || isManagerOrAbove();
+    }
+
+    match /vendors/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /assets/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /inventory_items/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /item_issuances/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR() || isManagerOrAbove();
+    }
+
+    match /visa_requisitions/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    // ----------------------------------------------------------
+    // RECRUITMENT / PERFORMANCE
+    // ----------------------------------------------------------
+    match /recruitment_candidates/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /onboarding_candidates/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /job_postings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /job_applicants/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /performance_appraisals/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR() || isManagerOrAbove();
+    }
+
+    match /appraisal_requests/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /kpi_templates/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /employee_history/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /employee_change_logs/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) || (
+          request.resource.data.employeeId is string &&
+          request.resource.data.employeeId.size() <= 128 &&
+          request.resource.data.action is string &&
+          request.resource.data.action.size() <= 64 &&
+          request.resource.data.timestamp is string &&
+          request.resource.data.timestamp.size() <= 64
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /approval_workflow_configs/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    match /approval_notification_logs/{docId} {
+      allow read: if isHR();
+      allow write: if isSignedIn();
+    }
+
+    // ----------------------------------------------------------
+    // PAYROLL / OVERTIME / SETTINGS – live per-record sync (one document per record)
+    // Added so payroll adjustments, approvals and monthly overtime persist and are visible
+    // to every user on every device. (Previously they lived only in one oversized ledger
+    // document or in browser storage and disappeared after re-login.)
+    // ----------------------------------------------------------
+    match /payroll_adjustments/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /payroll_approvals/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /monthly_overtime_records/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /payroll_audit_logs/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) || (
+          request.resource.data.periodKey is string &&
+          request.resource.data.periodKey.size() <= 64 &&
+          request.resource.data.month is string &&
+          request.resource.data.month.size() <= 32 &&
+          request.resource.data.year is number &&
+          request.resource.data.action is string &&
+          request.resource.data.action.size() <= 64 &&
+          request.resource.data.timestamp is string &&
+          request.resource.data.timestamp.size() <= 64 &&
+          request.resource.data.actorName is string &&
+          request.resource.data.actorName.size() <= 128 &&
+          request.resource.data.summary is string &&
+          request.resource.data.summary.size() <= 2048
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /app_settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isHR();
+    }
+
+    match /role_module_permissions/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /role_access_levels/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // System restore points (description + chunked snapshot data) – admin / HR only
+    match /system_restore_points/{docId} {
+      allow read, write: if isHR();
+    }
+
+    match /system_restore_point_chunks/{docId} {
+      allow read, write: if isHR();
+    }
+
+    // Cloud mirror of browser-only module data (CTC reports, contract renewals, payslip schedule)
+    match /local_mirror/{docId} {
+      allow read, write: if isHR();
+    }
+
+    // ----------------------------------------------------------
+    // MANPOWER REQUISITION (MRF) & JD GOVERNANCE COLLECTIONS
+    // Enforces NO JD = NO SUBMISSION even if client UI is bypassed.
+    // ----------------------------------------------------------
+    function isValidMrfSubmission(data) {
+      return data.requisitionNo is string &&
+        data.requisitionNo.size() >= 8 &&
+        data.requisitionNo.size() <= 64 &&
+        data.department is string &&
+        data.department.size() >= 1 &&
+        data.department.size() <= 128 &&
+        data.jobTitle is string &&
+        data.jobTitle.size() >= 2 &&
+        data.jobTitle.size() <= 160 &&
+        data.vacancies is number &&
+        data.vacancies >= 1 &&
+        data.currentJdId is string &&
+        data.currentJdId.size() >= 1 &&
+        data.currentJdId.size() <= 128 &&
+        (
+          ('jdSummaryLength' in data && data.jdSummaryLength is number && data.jdSummaryLength >= 200) ||
+          ('jdFileName' in data && data.jdFileName is string && data.jdFileName.size() >= 3 && data.jdFileName.size() <= 512)
+        ) &&
+        data.minExperienceYears is number &&
+        data.maxExperienceYears is number &&
+        data.maxExperienceYears >= data.minExperienceYears &&
+        data.technicalSkillsCount is number &&
+        data.technicalSkillsCount >= 1 &&
+        (
+          data.requestType == 'New Position' ||
+          (data.requestType == 'Replacement' && 'replacedEmployeeId' in data && data.replacedEmployeeId is string && data.replacedEmployeeId.size() >= 1 && data.replacedEmployeeId.size() <= 128)
+        );
+    }
+
+    match /manpower_requisition/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) ||
+        request.resource.data.status == 'Draft' ||
+        request.resource.data.status == 'Cancelled' ||
+        isValidMrfSubmission(request.resource.data)
+      );
+      allow delete: if isAdmin() || isHR();
+    }
+
+    match /requisition_jd/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) ||
+        (request.resource.data.requisitionId is string && request.resource.data.requisitionId.size() <= 128 && request.resource.data.version is number && request.resource.data.version >= 1)
+      );
+      allow delete: if isAdmin() || isHR();
+    }
+
+    match /jd_template/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    match /requisition_documents/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) ||
+        (
+          request.resource.data.fileName is string &&
+          request.resource.data.fileName.size() <= 512 &&
+          (!('fileSize' in request.resource.data) || (request.resource.data.fileSize is number && request.resource.data.fileSize >= 0 && request.resource.data.fileSize <= 5242880))
+        )
+      );
+      allow delete: if isAdmin() || isHR();
+    }
+
+    match /approval_matrix/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    match /requisition_approvals/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) ||
+        (request.resource.data.requisitionId is string && request.resource.data.requisitionId.size() <= 128)
+      );
+      allow delete: if isAdmin() || isHR();
+    }
+
+    match /requisition_audit_log/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        ('_deleted' in request.resource.data && request.resource.data._deleted == true) ||
+        (request.resource.data.requisitionId is string && request.resource.data.requisitionId.size() <= 128)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ----------------------------------------------------------
+    // LIVE EMPLOYEE LOGIN HISTORY, SESSIONS & ONE-TIME PERSONAL DETAILS LOCK
+    // ----------------------------------------------------------
+    function isValidMonitorDocId(docId) {
+      return docId.size() >= 1 && docId.size() <= 160;
+    }
+
+    function isValidEmployeeActivity(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'timestamp', 'category', 'action', 'summary', 'status']) &&
+        data.actorUid is string &&
+        data.actorUid == request.auth.uid &&
+        data.id is string &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 160 &&
+        data.timestamp is string &&
+        data.timestamp.size() >= 10 &&
+        data.timestamp.size() <= 64 &&
+        data.category in ['LOGIN', 'LOGOUT', 'PERSONAL_DETAILS', 'ATTENDANCE', 'LEAVE', 'FINANCE', 'SECURITY', 'PORTAL'] &&
+        data.action is string &&
+        data.action.size() >= 1 &&
+        data.action.size() <= 64 &&
+        data.summary is string &&
+        data.summary.size() >= 1 &&
+        data.summary.size() <= 500 &&
+        data.status in ['info', 'success', 'warning', 'error'] &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+        (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 160));
+    }
+
+    function isValidOnlineSession(data) {
+      return data.keys().hasAll(['sessionId', 'actorUid', 'name', 'role', 'loginAt', 'lastSeenAt', 'isOnline']) &&
+        data.actorUid is string &&
+        data.actorUid == request.auth.uid &&
+        data.sessionId is string &&
+        data.sessionId.size() >= 1 &&
+        data.sessionId.size() <= 160 &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 160 &&
+        data.role is string &&
+        data.role.size() >= 1 &&
+        data.role.size() <= 64 &&
+        data.loginAt is string &&
+        data.loginAt.size() <= 64 &&
+        data.lastSeenAt is string &&
+        data.lastSeenAt.size() <= 64 &&
+        data.isOnline is bool &&
+        (!('lastAction' in data) || (data.lastAction is string && data.lastAction.size() <= 128)) &&
+        (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 160));
+    }
+
+    function isValidPersonalDetailsLock(data) {
+      return data.keys().hasAll(['employeeId', 'submitted', 'locked', 'personalData']) &&
+        data.employeeId is string &&
+        data.employeeId.size() >= 1 &&
+        data.employeeId.size() <= 128 &&
+        data.submitted is bool &&
+        data.locked is bool &&
+        data.personalData is map &&
+        (!('email' in data.personalData) || (data.personalData.email is string && data.personalData.email.size() <= 180));
+    }
+
+    match /employee_activities/{activityId} {
+      allow read: if isSignedIn() && (isManagerOrAbove() || resource.data.actorUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidMonitorDocId(activityId) && isValidEmployeeActivity(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /online_sessions/{sessionId} {
+      allow read: if isSignedIn() && (isManagerOrAbove() || resource.data.actorUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidMonitorDocId(sessionId) && isValidOnlineSession(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidMonitorDocId(sessionId) &&
+        isValidOnlineSession(request.resource.data) &&
+        (resource.data.actorUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.actorUid == request.auth.uid);
+    }
+
+    match /personal_details_locks/{lockId} {
+      allow get: if isSignedIn() && (
+        isHR() ||
+        resource == null ||
+        ('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isHR() ||
+        ('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid)
+      );
+      allow create: if isSignedIn() &&
+        isValidMonitorDocId(lockId) &&
+        isValidPersonalDetailsLock(request.resource.data) && (
+          isHR() ||
+          (
+            'ownerUid' in request.resource.data &&
+            request.resource.data.ownerUid == request.auth.uid &&
+            request.resource.data.submitted == true &&
+            request.resource.data.locked == true &&
+            'email' in request.resource.data.personalData &&
+            request.resource.data.personalData.email is string &&
+            request.resource.data.personalData.email.size() >= 3
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidMonitorDocId(lockId) &&
+        isValidPersonalDetailsLock(request.resource.data) && (
+          isHR() ||
+          (
+            'ownerUid' in resource.data &&
+            resource.data.ownerUid == request.auth.uid &&
+            resource.data.locked == false &&
+            request.resource.data.ownerUid == resource.data.ownerUid &&
+            request.resource.data.employeeId == resource.data.employeeId &&
+            request.resource.data.submitted == true &&
+            request.resource.data.locked == true &&
+            'email' in request.resource.data.personalData &&
+            request.resource.data.personalData.email is string &&
+            request.resource.data.personalData.email.size() >= 3
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ----------------------------------------------------------
+    // FLEET MANAGEMENT SUITE (7 Dedicated Collections)
+    // - HR/Admin/Manager (Fleet/Store/PM) can read & write operational records
+    // - Signed-in employees can read fleet records relevant to them and
+    //   submit new accident reports / fuel logs from the Employee Portal
+    // - Deletes are restricted to Admin only (tombstone or hard delete)
+    // ----------------------------------------------------------
+    function isValidFleetDocId(docId) {
+      return docId.size() >= 1 && docId.size() <= 160;
+    }
+
+    function isFleetTombstone(data) {
+      return '_deleted' in data && data._deleted == true;
+    }
+
+    match /fleet_service_rules/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.ruleName is string &&
+          request.resource.data.ruleName.size() >= 1 &&
+          request.resource.data.ruleName.size() <= 160
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_service_records/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.status in ['Scheduled', 'In Workshop', 'Completed', 'Cancelled']
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_maintenance_records/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.costQAR is number &&
+          request.resource.data.costQAR >= 0
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_part_replacements/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.partName is string &&
+          request.resource.data.partName.size() >= 1 &&
+          request.resource.data.partName.size() <= 160
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_accident_cases/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isValidFleetDocId(docId) && isSignedIn() && (
+        isManagerOrAbove() || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.driverName is string &&
+          request.resource.data.driverName.size() >= 1 &&
+          request.resource.data.status == 'Reported'
+        )
+      );
+      allow update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_fines/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.amountQAR is number &&
+          request.resource.data.amountQAR >= 0
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /fleet_fuel_entries/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isValidFleetDocId(docId) && isSignedIn() && (
+        isManagerOrAbove() || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128 &&
+          request.resource.data.litres is number &&
+          request.resource.data.litres > 0 &&
+          request.resource.data.odometerKm is number &&
+          request.resource.data.odometerKm >= 0
+        )
+      );
+      allow update: if isValidFleetDocId(docId) && isManagerOrAbove() && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.vehicleId is string &&
+          request.resource.data.vehicleId.size() >= 1 &&
+          request.resource.data.vehicleId.size() <= 128
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ----------------------------------------------------------
+    // ASSET PROTOCOL, CUSTODY TRANSFERS, DISPOSALS & PHYSICAL AUDITS
+    // ----------------------------------------------------------
+    match /assetTransfers/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidFleetDocId(docId) && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.assetId is string &&
+          request.resource.data.assetId.size() >= 1 &&
+          request.resource.data.assetId.size() <= 128 &&
+          request.resource.data.toLocation is string &&
+          request.resource.data.toLocation.size() >= 1 &&
+          request.resource.data.toLocation.size() <= 200 &&
+          request.resource.data.toCustodianId is string &&
+          request.resource.data.toCustodianId.size() >= 1 &&
+          request.resource.data.toCustodianId.size() <= 128 &&
+          request.resource.data.status in ['Pending Current Custodian', 'Pending Department Head', 'Pending GM Approval', 'Approved', 'Rejected', 'Cancelled']
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /assetDisposals/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidFleetDocId(docId) && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.assetId is string &&
+          request.resource.data.assetId.size() >= 1 &&
+          request.resource.data.assetId.size() <= 128 &&
+          request.resource.data.reason in ['Sold', 'Scrapped', 'Lost', 'Stolen', 'Donated', 'Obsolete'] &&
+          request.resource.data.status in ['Pending GM Approval', 'Pending Accounts Verification', 'Approved', 'Rejected', 'Cancelled']
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /assetAudits/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isManagerOrAbove() && isValidFleetDocId(docId) && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.auditNumber is string &&
+          request.resource.data.auditNumber.size() >= 1 &&
+          request.resource.data.auditNumber.size() <= 64 &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() >= 1 &&
+          request.resource.data.title.size() <= 200 &&
+          request.resource.data.status in ['In Progress', 'Completed', 'Closed']
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /assetAuditLines/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isManagerOrAbove() && isValidFleetDocId(docId) && (
+        isFleetTombstone(request.resource.data) || (
+          request.resource.data.auditId is string &&
+          request.resource.data.auditId.size() >= 1 &&
+          request.resource.data.auditId.size() <= 128 &&
+          request.resource.data.assetId is string &&
+          request.resource.data.assetId.size() >= 1 &&
+          request.resource.data.assetId.size() <= 128 &&
+          request.resource.data.result in ['Pending', 'Found', 'Missing', 'Damaged', 'Wrong Location']
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /assetSettings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isHR();
+    }
+
+    // ----------------------------------------------------------
+    // ACCOUNTING MODULE (acc_* collections)
+    // Super Admin & GM -> Admin level; Finance/Payroll Officer -> Manager;
+    // Accounts -> Data Entry only; Admin -> Read-Only; HR/Site -> Denied
+    // ----------------------------------------------------------
+    function isAccSuperAdmin() {
+      return isDesignatedSuperAdmin() || (
+        isActiveUser() &&
+        userRole() == 'admin' &&
+        'appRole' in userDoc() &&
+        userDoc().appRole == 'Super Admin'
+      );
+    }
+
+    function isAccViewer() {
+      return isDesignatedSuperAdmin() || (isActiveUser() && (
+        (userRole() == 'admin' && 'appRole' in userDoc() && userDoc().appRole in ['Super Admin', 'General Manager']) ||
+        (userRole() == 'hr' && 'appRole' in userDoc() && userDoc().appRole in ['Finance/Payroll Officer', 'Accounts', 'Admin'])
+      ));
+    }
+
+    function isAccDataEntry() {
+      return isDesignatedSuperAdmin() || (isActiveUser() && (
+        (userRole() == 'admin' && 'appRole' in userDoc() && userDoc().appRole in ['Super Admin', 'General Manager']) ||
+        (userRole() == 'hr' && 'appRole' in userDoc() && userDoc().appRole in ['Finance/Payroll Officer', 'Accounts'])
+      ));
+    }
+
+    function isAccManager() {
+      return isDesignatedSuperAdmin() || (isActiveUser() && (
+        (userRole() == 'admin' && 'appRole' in userDoc() && userDoc().appRole in ['Super Admin', 'General Manager']) ||
+        (userRole() == 'hr' && 'appRole' in userDoc() && userDoc().appRole == 'Finance/Payroll Officer')
+      ));
+    }
+
+    function isAccBalanceRebuilder() {
+      return isAccSuperAdmin() || (
+        isActiveUser() &&
+        userRole() == 'hr' &&
+        'appRole' in userDoc() &&
+        userDoc().appRole == 'Finance/Payroll Officer'
+      );
+    }
+
+    function isAccRulesEditor() {
+      return isAccSuperAdmin() || (
+        isActiveUser() &&
+        userRole() == 'hr' &&
+        'appRole' in userDoc() &&
+        userDoc().appRole in ['Admin', 'Finance/Payroll Officer']
+      );
+    }
+
+    function isAccOwnerSelfApprovalEnabled() {
+      return isAdmin()
+        && exists(/databases/$(database)/documents/acc_settings/default)
+        && get(/databases/$(database)/documents/acc_settings/default).data.approvalThresholds.allowOwnerSelfApproval == true;
+    }
+
+    match /acc_settings/{docId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && docId == 'default'
+        && request.resource.data.baseCurrency == 'QAR'
+        && request.resource.data.approvalThresholds.enforceMakerChecker == true
+        && (
+          !('allowOwnerSelfApproval' in request.resource.data.approvalThresholds) ||
+          (
+            request.resource.data.approvalThresholds.allowOwnerSelfApproval is bool &&
+            (request.resource.data.approvalThresholds.allowOwnerSelfApproval != true || isAdmin())
+          )
+        );
+      allow update: if isAccManager()
+        && docId == 'default'
+        && request.resource.data.baseCurrency == 'QAR'
+        && request.resource.data.approvalThresholds.enforceMakerChecker == true
+        && (
+          !('allowOwnerSelfApproval' in request.resource.data.approvalThresholds) ||
+          (
+            request.resource.data.approvalThresholds.allowOwnerSelfApproval is bool &&
+            (
+              request.resource.data.approvalThresholds.allowOwnerSelfApproval != true ||
+              isAdmin() ||
+              resource.data.approvalThresholds.allowOwnerSelfApproval == true
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /acc_accounts/{accountId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && accountId.matches('^[A-Za-z0-9_.-]{2,64}$')
+        && request.resource.data.code is string
+        && request.resource.data.code.size() >= 2
+        && request.resource.data.code.size() <= 24
+        && request.resource.data.nameEn is string
+        && request.resource.data.nameEn.size() >= 1
+        && request.resource.data.nameEn.size() <= 160
+        && request.resource.data.level in ['Class', 'Group', 'Control', 'Posting']
+        && request.resource.data.normalBalance in ['Debit', 'Credit'];
+      allow update: if isAccManager()
+        && accountId.matches('^[A-Za-z0-9_.-]{2,64}$')
+        && (
+          resource.data.hasTransactions != true || (
+            request.resource.data.code == resource.data.code &&
+            request.resource.data.level == resource.data.level &&
+            request.resource.data.type == resource.data.type &&
+            request.resource.data.normalBalance == resource.data.normalBalance
+          )
+        );
+      allow delete: if isAccManager()
+        && resource.data.hasTransactions != true
+        && resource.data.openingDebit == 0
+        && resource.data.openingCredit == 0;
+    }
+
+    match /acc_fiscal_years/{yearId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && yearId.matches('^[A-Za-z0-9_-]{3,32}$')
+        && request.resource.data.status in ['Open', 'Closed'];
+      allow update: if isAccManager()
+        && yearId.matches('^[A-Za-z0-9_-]{3,32}$')
+        && (resource.data.status in ['Open', 'Closing'] || isAccSuperAdmin())
+        && request.resource.data.status in ['Open', 'Closing', 'Closed'];
+      allow delete: if false;
+    }
+
+    match /acc_periods/{periodId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && periodId.matches('^[A-Za-z0-9_-]{3,48}$')
+        && request.resource.data.status in ['Open', 'Soft-close', 'Hard-close'];
+      allow update: if isAccManager()
+        && periodId.matches('^[A-Za-z0-9_-]{3,48}$')
+        && request.resource.data.status in ['Open', 'Soft-close', 'Hard-close']
+        && (resource.data.status != 'Hard-close' || isAccSuperAdmin());
+      allow delete: if false;
+    }
+
+    match /acc_counters/{counterId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && counterId.matches('^[A-Za-z0-9_-]{3,48}$')
+        && request.resource.data.nextNumber is int
+        && request.resource.data.nextNumber >= 1;
+      allow update: if isAccDataEntry()
+        && counterId.matches('^[A-Za-z0-9_-]{3,48}$')
+        && request.resource.data.nextNumber is int
+        && request.resource.data.nextNumber >= resource.data.nextNumber;
+      allow delete: if false;
+    }
+
+    function isAccPeriodWritableForJournal(periodId, journalType) {
+      return exists(/databases/$(database)/documents/acc_periods/$(periodId)) && (
+        get(/databases/$(database)/documents/acc_periods/$(periodId)).data.status == 'Open' ||
+        (
+          get(/databases/$(database)/documents/acc_periods/$(periodId)).data.status == 'Soft-close' &&
+          journalType in ['Adjusting', 'Closing']
+        )
+      );
+    }
+
+    match /acc_journals/{journalId} {
+      allow read: if isAccViewer();
+      allow create: if journalId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.totalDebitQAR is number
+        && request.resource.data.totalCreditQAR is number
+        && request.resource.data.totalDebitQAR == request.resource.data.totalCreditQAR
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.makerUid == request.auth.uid
+        && isAccPeriodWritableForJournal(request.resource.data.periodId, request.resource.data.journalType)
+        && (
+          (
+            isAccDataEntry() &&
+            (
+              (request.resource.data.status == 'Draft' && request.resource.data.totalDebitQAR >= 0) ||
+              (request.resource.data.status == 'Pending Approval' && request.resource.data.totalDebitQAR > 0)
+            )
+          ) ||
+          (
+            isAccManager()
+            && request.resource.data.status == 'Posted'
+            && request.resource.data.totalDebitQAR > 0
+            && request.resource.data.postedAt == request.time
+            && request.resource.data.postedByUid == request.auth.uid
+            && (
+              request.resource.data.systemPosted == true ||
+              (
+                request.resource.data.checkerUid == request.auth.uid &&
+                (
+                  request.resource.data.checkerUid != request.resource.data.makerUid ||
+                  (isAccOwnerSelfApprovalEnabled() && request.resource.data.selfApproved == true)
+                )
+              )
+            )
+          )
+        );
+      allow update: if request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            isAccDataEntry()
+            && resource.data.status in ['Draft', 'Rejected']
+            && request.resource.data.status in ['Draft', 'Pending Approval']
+            && request.resource.data.totalDebitQAR is number
+            && request.resource.data.totalCreditQAR is number
+            && request.resource.data.totalDebitQAR == request.resource.data.totalCreditQAR
+            && (request.resource.data.status == 'Draft' ? request.resource.data.totalDebitQAR >= 0 : request.resource.data.totalDebitQAR > 0)
+            && (
+              ('makerUid' in resource.data && request.resource.data.makerUid == resource.data.makerUid) ||
+              (!('makerUid' in resource.data) && request.resource.data.makerUid == request.auth.uid)
+            )
+            && isAccPeriodWritableForJournal(request.resource.data.periodId, request.resource.data.journalType)
+          ) || (
+            isAccManager()
+            && resource.data.status in ['Draft', 'Pending Approval', 'Rejected']
+            && request.resource.data.status in ['Posted', 'Rejected']
+            && request.resource.data.totalDebitQAR is number
+            && request.resource.data.totalCreditQAR is number
+            && request.resource.data.totalDebitQAR == request.resource.data.totalCreditQAR
+            && (!('makerUid' in resource.data) || request.resource.data.makerUid == resource.data.makerUid)
+            && (
+              request.resource.data.status != 'Rejected' ||
+              (!('makerUid' in resource.data) || request.auth.uid != resource.data.makerUid)
+            )
+            && (
+              request.resource.data.status != 'Posted' || (
+                isAccPeriodWritableForJournal(request.resource.data.periodId, request.resource.data.journalType) &&
+                request.resource.data.totalDebitQAR > 0 &&
+                request.resource.data.postedAt == request.time &&
+                request.resource.data.postedByUid == request.auth.uid &&
+                (
+                  (resource.data.status != 'Pending Approval' && request.resource.data.systemPosted == true) ||
+                  (
+                    request.resource.data.checkerUid == request.auth.uid &&
+                    (
+                      !('makerUid' in resource.data) ||
+                      request.auth.uid != resource.data.makerUid ||
+                      (isAccOwnerSelfApprovalEnabled() && request.resource.data.selfApproved == true)
+                    )
+                  )
+                )
+              )
+            )
+          ) || (
+            isAccManager()
+            && resource.data.status == 'Posted'
+            && request.resource.data.status == 'Reversed'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'reversedByJournalId',
+              'reversedByDocNo',
+              'reversedAt',
+              'reversedBy',
+              'reversalReason',
+              'updatedAt',
+              'updatedBy'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /acc_balances/{balanceId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccManager()
+        && balanceId.matches('^[A-Za-z0-9_.-]{4,96}$')
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.debitTotal is number
+        && request.resource.data.creditTotal is number
+        && (
+          request.resource.data.isOpeningRollover == true ||
+          isAccBalanceRebuilder() ||
+          (
+            exists(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId)) &&
+            get(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId)).data.status != 'Hard-close'
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /acc_posting_locks/{lockId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && lockId.matches('^[A-Za-z0-9_-]{4,128}$')
+        && request.resource.data.sourceType is string
+        && request.resource.data.sourceId is string;
+      allow update, delete: if false;
+    }
+
+    match /acc_recurring_templates/{templateId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && templateId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.templateName is string
+        && request.resource.data.totalDebitQAR == request.resource.data.totalCreditQAR;
+      allow delete: if isAccManager();
+    }
+
+    match /acc_audit_log/{logId} {
+      allow read: if isAccViewer();
+      allow create: if (isAccDataEntry() || isAccRulesEditor())
+        && logId.matches('^[A-Za-z0-9_-]{4,80}$')
+        && request.resource.data.userId is string
+        && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.action is string
+        && request.resource.data.entityType is string;
+      allow update, delete: if false;
+    }
+
+    match /acc_customers/{customerId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && customerId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.code is string
+        && request.resource.data.nameEn is string
+        && request.resource.data.receivableAccountId is string
+        && request.resource.data.creditLimitQAR is number
+        && request.resource.data.creditLimitQAR >= 0;
+      allow delete: if isAccManager();
+    }
+
+    match /acc_ar_invoices/{invoiceId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && invoiceId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.docNo is string
+        && request.resource.data.customerId is string
+        && request.resource.data.kind in ['Invoice', 'CreditNote']
+        && request.resource.data.grossAmountQAR is number
+        && request.resource.data.grossAmountQAR > 0
+        && request.resource.data.journalId is string;
+      allow update: if isAccManager()
+        && request.resource.data.docNo == resource.data.docNo
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.grossAmountQAR == resource.data.grossAmountQAR
+        && request.resource.data.netReceivableQAR == resource.data.netReceivableQAR
+        && request.resource.data.journalId == resource.data.journalId;
+      allow delete: if false;
+    }
+
+    match /acc_ar_receipts/{receiptId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && receiptId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.docNo is string
+        && request.resource.data.customerId is string
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0
+        && request.resource.data.journalId is string;
+      allow update: if isAccManager()
+        && request.resource.data.docNo == resource.data.docNo
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.amountQAR == resource.data.amountQAR
+        && request.resource.data.journalId == resource.data.journalId;
+      allow delete: if false;
+    }
+
+    match /acc_ar_writeoffs/{writeOffId} {
+      allow read: if isAccViewer();
+      allow create: if isAccDataEntry()
+        && writeOffId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.status == 'Pending Approval'
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0
+        && request.resource.data.invoiceId is string
+        && request.resource.data.makerId is string
+        && request.resource.data.makerUid == request.auth.uid;
+      allow update: if isAccManager()
+        && resource.data.status == 'Pending Approval'
+        && request.resource.data.status in ['Posted', 'Rejected']
+        && request.resource.data.invoiceId == resource.data.invoiceId
+        && request.resource.data.amountQAR == resource.data.amountQAR
+        && request.resource.data.makerId == resource.data.makerId
+        && (!('makerUid' in resource.data) || request.resource.data.makerUid == resource.data.makerUid)
+        && (
+          (
+            request.resource.data.status == 'Rejected' &&
+            (!('makerUid' in resource.data) || request.auth.uid != resource.data.makerUid)
+          ) ||
+          (
+            request.resource.data.status == 'Posted' &&
+            request.resource.data.checkerId is string &&
+            request.resource.data.checkerUid == request.auth.uid &&
+            (
+              (
+                request.resource.data.checkerId != resource.data.makerId &&
+                (!('makerUid' in resource.data) || request.auth.uid != resource.data.makerUid)
+              ) ||
+              (isAccOwnerSelfApprovalEnabled() && request.resource.data.selfApproved == true)
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /acc_ar_ecl_runs/{runId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && runId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.asOfDate is string
+        && request.resource.data.requiredEclQAR is number
+        && request.resource.data.adjustmentQAR is number;
+      allow update, delete: if false;
+    }
+
+    // ---- Phase 4: Accounts Payable (AP) ----
+    match /acc_vendor_profiles/{vendorId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && vendorId.matches('^[A-Za-z0-9_-]{1,120}$')
+        && request.resource.data.vendorId is string
+        && request.resource.data.vendorId.size() >= 1
+        && request.resource.data.vendorId.size() <= 120
+        && request.resource.data.payableAccountId is string
+        && request.resource.data.payableAccountId.size() <= 80
+        && request.resource.data.isNonResident is bool;
+      allow delete: if isAccManager() && vendorId.matches('^[A-Za-z0-9_-]{1,120}$');
+    }
+
+    match /acc_ap_bills/{billId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && billId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.docNo is string
+        && request.resource.data.docNo.size() <= 60
+        && request.resource.data.vendorId is string
+        && request.resource.data.supplierInvoiceNoKey is string
+        && request.resource.data.kind in ['Bill', 'DebitNote']
+        && request.resource.data.grossAmountQAR is number
+        && request.resource.data.grossAmountQAR > 0
+        && request.resource.data.journalId is string;
+      allow update: if isAccManager()
+        && billId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.docNo == resource.data.docNo
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.vendorId == resource.data.vendorId
+        && request.resource.data.supplierInvoiceNoKey == resource.data.supplierInvoiceNoKey
+        && request.resource.data.grossAmountQAR == resource.data.grossAmountQAR
+        && request.resource.data.netPayableQAR == resource.data.netPayableQAR
+        && request.resource.data.journalId == resource.data.journalId;
+      allow delete: if false;
+    }
+
+    match /acc_ap_payments/{paymentId} {
+      allow read: if isAccViewer();
+      allow create: if paymentId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.vendorId is string
+        && request.resource.data.makerId is string
+        && request.resource.data.makerUid == request.auth.uid
+        && request.resource.data.grossAmountQAR is number
+        && request.resource.data.grossAmountQAR > 0
+        && (
+          (isAccDataEntry() && request.resource.data.status == 'Pending Approval') ||
+          (
+            isAccManager()
+            && request.resource.data.status == 'Posted'
+            && request.resource.data.postedByUid == request.auth.uid
+            && request.resource.data.systemPosted == true
+            && request.resource.data.journalId is string
+          )
+        );
+      allow update: if isAccManager()
+        && paymentId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && (
+          (
+            resource.data.status == 'Pending Approval'
+            && request.resource.data.status in ['Posted', 'Rejected']
+            && request.resource.data.vendorId == resource.data.vendorId
+            && request.resource.data.grossAmountQAR == resource.data.grossAmountQAR
+            && request.resource.data.makerId == resource.data.makerId
+            && (!('makerUid' in resource.data) || request.resource.data.makerUid == resource.data.makerUid)
+            && (
+              (
+                request.resource.data.status == 'Rejected' &&
+                (!('makerUid' in resource.data) || request.auth.uid != resource.data.makerUid)
+              ) ||
+              (
+                request.resource.data.status == 'Posted'
+                && request.resource.data.checkerId is string
+                && request.resource.data.checkerUid == request.auth.uid
+                && request.resource.data.journalId is string
+                && (
+                  (
+                    request.resource.data.checkerId != resource.data.makerId &&
+                    (!('makerUid' in resource.data) || request.auth.uid != resource.data.makerUid)
+                  ) ||
+                  (isAccOwnerSelfApprovalEnabled() && request.resource.data.selfApproved == true)
+                )
+              )
+            )
+          ) ||
+          (
+            resource.data.status == 'Posted'
+            && request.resource.data.status == 'Posted'
+            && request.resource.data.docNo == resource.data.docNo
+            && request.resource.data.vendorId == resource.data.vendorId
+            && request.resource.data.grossAmountQAR == resource.data.grossAmountQAR
+            && request.resource.data.whtAmountQAR == resource.data.whtAmountQAR
+            && request.resource.data.netDisbursedQAR == resource.data.netDisbursedQAR
+            && request.resource.data.makerId == resource.data.makerId
+            && request.resource.data.journalId == resource.data.journalId
+          )
+        );
+      allow delete: if false;
+    }
+
+    // ---- Phase 5: Banking, Cheques & GL Integrations ----
+    match /acc_bank_accounts/{accountId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && accountId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.code is string
+        && request.resource.data.accountName is string
+        && request.resource.data.glAccountId is string
+        && request.resource.data.accountType in ['Bank', 'Cash', 'PettyCash', 'WPS'];
+      allow delete: if isAccManager() && accountId.matches('^[A-Za-z0-9_-]{3,80}$');
+    }
+
+    match /acc_bank_statements/{statementId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && statementId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.bankAccountId is string
+        && request.resource.data.glAccountId is string
+        && request.resource.data.statementLabel is string;
+      allow delete: if isAccManager() && statementId.matches('^[A-Za-z0-9_-]{3,80}$');
+    }
+
+    match /acc_bank_statement_lines/{lineId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && lineId.matches('^[A-Za-z0-9_-]{3,120}$')
+        && request.resource.data.statementId is string
+        && request.resource.data.bankAccountId is string
+        && request.resource.data.matchStatus in ['Unmatched', 'Auto-Matched', 'Manual-Matched'];
+      allow delete: if isAccManager()
+        && lineId.matches('^[A-Za-z0-9_-]{3,120}$')
+        && resource.data.matchStatus == 'Unmatched';
+    }
+
+    match /acc_cheques/{chequeId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && chequeId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.chequeNo is string
+        && request.resource.data.direction in ['Received', 'Issued']
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0
+        && request.resource.data.status == 'Issued';
+      allow update: if isAccManager()
+        && chequeId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && resource.data.status in ['Issued', 'Presented']
+        && request.resource.data.status in ['Presented', 'Cleared', 'Bounced', 'Cancelled']
+        && request.resource.data.chequeNo == resource.data.chequeNo
+        && request.resource.data.direction == resource.data.direction
+        && request.resource.data.amountQAR == resource.data.amountQAR;
+      allow delete: if false;
+    }
+
+    match /acc_bank_transfers/{transferId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && transferId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.docNo is string
+        && request.resource.data.fromBankAccountId is string
+        && request.resource.data.toBankAccountId is string
+        && request.resource.data.fromBankAccountId != request.resource.data.toBankAccountId
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0
+        && request.resource.data.journalId is string;
+      allow update, delete: if false;
+    }
+
+    match /acc_source_postings/{postingId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && postingId.matches('^[A-Za-z0-9_-]{3,120}$')
+        && request.resource.data.sourceType in [
+          'PETTY_CASH_STMT',
+          'VISA_REQ',
+          'VISA_AMORT',
+          'INVENTORY_RESTOCK',
+          'INVENTORY_ISSUE',
+          'FLEET_FUEL',
+          'FLEET_MAINT',
+          'FLEET_FINE',
+          'FLEET_ACCIDENT'
+        ]
+        && request.resource.data.sourceId is string
+        && request.resource.data.journalId is string
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0;
+      allow update, delete: if false;
+    }
+
+    // ---- Phase 6: Fixed Assets Accounting Overlay ----
+    match /acc_asset_accounting/{assetId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccDataEntry()
+        && assetId.matches('^[A-Za-z0-9_-]{1,120}$')
+        && request.resource.data.assetId is string
+        && request.resource.data.costAccountId is string
+        && request.resource.data.accumDeprAccountId is string
+        && request.resource.data.deprExpenseAccountId is string;
+      allow delete: if isAccManager()
+        && assetId.matches('^[A-Za-z0-9_-]{1,120}$')
+        && (!('postedAccumDeprQAR' in resource.data) || resource.data.postedAccumDeprQAR == 0)
+        && (!('status' in resource.data) || resource.data.status != 'Disposed');
+    }
+
+    match /acc_asset_category_mappings/{mapId} {
+      allow read: if isAccViewer();
+      allow create: if (isAccRulesEditor() || isAccDataEntry())
+        && mapId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.category is string
+        && request.resource.data.costAccountId is string
+        && request.resource.data.accumDeprAccountId is string
+        && request.resource.data.deprExpenseAccountId is string;
+      allow update: if (isAccRulesEditor() || (
+          isAccDataEntry()
+          && request.resource.data.defaultMethod == resource.data.defaultMethod
+          && request.resource.data.defaultUsefulLifeMonths == resource.data.defaultUsefulLifeMonths
+          && request.resource.data.defaultAnnualRatePct == resource.data.defaultAnnualRatePct
+          && request.resource.data.defaultTaxDeprRatePct == resource.data.defaultTaxDeprRatePct
+        ))
+        && mapId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.category is string
+        && request.resource.data.costAccountId is string
+        && request.resource.data.accumDeprAccountId is string
+        && request.resource.data.deprExpenseAccountId is string;
+      allow delete: if isAccManager() && mapId.matches('^[A-Za-z0-9_-]{3,80}$');
+    }
+
+    match /acc_asset_depreciation_runs/{runId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && runId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.monthKey is string
+        && request.resource.data.journalId is string
+        && request.resource.data.assetCount is number
+        && request.resource.data.assetCount > 0
+        && request.resource.data.totalDepreciationQAR is number
+        && request.resource.data.totalDepreciationQAR > 0;
+      allow update, delete: if false;
+    }
+
+    match /acc_asset_disposal_postings/{disposalId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && disposalId.matches('^[A-Za-z0-9_-]{3,120}$')
+        && request.resource.data.assetId is string
+        && request.resource.data.journalId is string
+        && request.resource.data.costQAR is number
+        && request.resource.data.costQAR > 0;
+      allow update, delete: if false;
+    }
+
+    match /acc_asset_cwip/{cwipId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && cwipId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.code is string
+        && request.resource.data.title is string
+        && request.resource.data.status == 'In Progress'
+        && request.resource.data.accumulatedCostQAR is number
+        && request.resource.data.accumulatedCostQAR > 0;
+      allow update: if isAccManager()
+        && cwipId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && resource.data.status == 'In Progress'
+        && request.resource.data.status in ['In Progress', 'Capitalised']
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.accumulatedCostQAR is number
+        && request.resource.data.accumulatedCostQAR >= resource.data.accumulatedCostQAR;
+      allow delete: if false;
+    }
+
+    match /acc_payroll_postings/{postingId} {
+      // Salary-confidential immutable idempotent posting ledger (Super Admin, GM, Finance/Payroll Officer only)
+      allow read: if isAccManager();
+      allow create: if isAccManager()
+        && postingId.matches('^[A-Za-z0-9_-]{3,100}$')
+        && request.resource.data.id == postingId
+        && request.resource.data.sourceType in [
+          'PAYROLL_MONTH',
+          'PAYROLL_PAYMENT',
+          'EOSB_MOVEMENT',
+          'FINAL_SETTLEMENT',
+          'LEAVE_TICKET_ACCRUAL',
+          'LEAVE_SETTLEMENT',
+          'STAFF_LOAN_DISBURSE',
+          'HR_PREPAID_FEE',
+          'HR_PREPAID_AMORT'
+        ]
+        && request.resource.data.sourceId is string
+        && request.resource.data.periodId is string
+        && (
+          !exists(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId))
+          || get(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId)).data.status != 'Hard-close'
+        )
+        && request.resource.data.journalId is string
+        && request.resource.data.journalDocNo is string
+        && request.resource.data.amountQAR is number
+        && (request.resource.data.sourceType == 'EOSB_MOVEMENT' || request.resource.data.amountQAR > 0);
+      allow update, delete: if false;
+    }
+
+    // ---- Phase 8: Tax & Compliance (Record Retention: Reverse Only, No Delete) ----
+    match /acc_tax_computations/{compId} {
+      allow read: if isAccViewer();
+      allow create: if isAccDataEntry()
+        && compId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.id == compId
+        && request.resource.data.fiscalYearId is string
+        && request.resource.data.status in ['Draft', 'Pending Approval', 'Posted']
+        && (
+          request.resource.data.status == 'Posted'
+            ? (isAccManager() && request.resource.data.approvedByUid == request.auth.uid)
+            : (
+                request.resource.data.makerUid == request.auth.uid &&
+                (request.resource.data.status != 'Pending Approval' || request.resource.data.submittedByUid == request.auth.uid)
+              )
+        );
+      allow update: if resource.data.status != 'Posted'
+        && compId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.fiscalYearId == resource.data.fiscalYearId
+        && (
+          (
+            isAccDataEntry()
+            && resource.data.status == 'Draft'
+            && request.resource.data.status in ['Draft', 'Pending Approval']
+            && request.resource.data.makerUid == request.auth.uid
+            && (request.resource.data.status != 'Pending Approval' || request.resource.data.submittedByUid == request.auth.uid)
+          )
+          || (
+            isAccManager()
+            && resource.data.status == 'Pending Approval'
+            && request.resource.data.status == 'Draft'
+            && (!('submittedByUid' in resource.data) || request.auth.uid != resource.data.submittedByUid)
+            && (!('submittedById' in resource.data) || request.resource.data.submittedById == resource.data.submittedById)
+          )
+          || (
+            isAccManager()
+            && request.resource.data.status == 'Posted'
+            && request.resource.data.approvedByUid == request.auth.uid
+            && (
+              resource.data.status != 'Pending Approval'
+              || (
+                (!('submittedByUid' in resource.data) || request.auth.uid != resource.data.submittedByUid) &&
+                (!('submittedById' in resource.data) || resource.data.submittedById != request.resource.data.approvedById)
+              )
+              || (isAccOwnerSelfApprovalEnabled() && request.resource.data.selfApproved == true)
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /acc_wht_remittances/{remitId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && remitId.matches('^[A-Za-z0-9_-]{3,100}$')
+        && request.resource.data.id == remitId
+        && request.resource.data.monthKey is string
+        && request.resource.data.periodId is string
+        && (
+          !exists(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId))
+          || get(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId)).data.status != 'Hard-close'
+        )
+        && request.resource.data.amountQAR is number
+        && request.resource.data.amountQAR > 0
+        && request.resource.data.referenceNo is string
+        && request.resource.data.journalId is string;
+      allow update, delete: if false;
+    }
+
+    match /acc_vat_entries/{entryId} {
+      allow read: if isAccViewer();
+      allow create: if isAccManager()
+        && entryId.matches('^[A-Za-z0-9_-]{3,100}$')
+        && request.resource.data.id == entryId
+        && request.resource.data.entryType in ['Output', 'Input', 'Adjustment']
+        && request.resource.data.periodId is string
+        && (
+          !exists(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId))
+          || get(/databases/$(database)/documents/acc_periods/$(request.resource.data.periodId)).data.status != 'Hard-close'
+        )
+        && request.resource.data.taxableAmountQAR is number
+        && request.resource.data.taxableAmountQAR > 0
+        && request.resource.data.vatAmountQAR is number
+        && request.resource.data.vatAmountQAR >= 0
+        && (request.resource.data.vatAmountQAR == 0 || request.resource.data.journalId is string);
+      allow update, delete: if false;
+    }
+
+    // ---- Phase 9: Budgeting (acc_budgets — Versioned, Maker != Checker, No Delete) ----
+    match /acc_budgets/{budgetId} {
+      allow read: if isAccViewer();
+      allow create: if isAccDataEntry()
+        && budgetId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.id == budgetId
+        && request.resource.data.seriesId is string
+        && request.resource.data.seriesId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 140
+        && request.resource.data.versionLabel is string
+        && request.resource.data.versionLabel.size() >= 1
+        && request.resource.data.versionLabel.size() <= 60
+        && request.resource.data.fiscalYearId is string
+        && (
+          !exists(/databases/$(database)/documents/acc_fiscal_years/$(request.resource.data.fiscalYearId))
+          || get(/databases/$(database)/documents/acc_fiscal_years/$(request.resource.data.fiscalYearId)).data.status != 'Closed'
+        )
+        && request.resource.data.versionNumber is int
+        && request.resource.data.versionNumber >= 1
+        && request.resource.data.status == 'Draft'
+        && request.resource.data.isActiveBaseline == false
+        && request.resource.data.periodMonthKeys is list
+        && request.resource.data.periodMonthKeys.size() == 12
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() <= 250
+        && request.resource.data.revisions is list
+        && request.resource.data.revisions.size() >= 1
+        && request.resource.data.revisions.size() <= 50
+        && request.resource.data.warningThresholdPct is number
+        && request.resource.data.criticalThresholdPct is number
+        && request.resource.data.criticalThresholdPct >= request.resource.data.warningThresholdPct
+        && request.resource.data.totalRevenueQAR is number
+        && request.resource.data.totalExpenseQAR is number
+        && request.resource.data.netBudgetQAR is number
+        && request.resource.data.lastActionById is string;
+      allow update: if budgetId.matches('^[A-Za-z0-9_-]{3,80}$')
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.seriesId == resource.data.seriesId
+        && request.resource.data.fiscalYearId == resource.data.fiscalYearId
+        && request.resource.data.versionNumber == resource.data.versionNumber
+        && request.resource.data.periodMonthKeys == resource.data.periodMonthKeys
+        && (
+          !exists(/databases/$(database)/documents/acc_fiscal_years/$(resource.data.fiscalYearId))
+          || get(/databases/$(database)/documents/acc_fiscal_years/$(resource.data.fiscalYearId)).data.status != 'Closed'
+        )
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 140
+        && request.resource.data.versionLabel is string
+        && request.resource.data.versionLabel.size() >= 1
+        && request.resource.data.versionLabel.size() <= 60
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() <= 250
+        && request.resource.data.revisions is list
+        && request.resource.data.revisions.size() >= 1
+        && request.resource.data.revisions.size() <= 50
+        && request.resource.data.lastActionById is string
+        && (
+          (
+            isAccDataEntry()
+            && resource.data.status == 'Draft'
+            && request.resource.data.isActiveBaseline == false
+            && (
+              request.resource.data.status == 'Draft'
+              || (
+                request.resource.data.status == 'Pending Approval'
+                && request.resource.data.lines.size() >= 1
+                && request.resource.data.submittedById is string
+              )
+            )
+          )
+          || (
+            isAccManager()
+            && resource.data.status == 'Pending Approval'
+            && request.resource.data.status == 'Draft'
+            && request.resource.data.isActiveBaseline == false
+            && request.resource.data.returnReason is string
+            && request.resource.data.returnReason.size() >= 1
+            && (!('submittedById' in resource.data) || resource.data.submittedById != request.resource.data.lastActionById)
+          )
+          || (
+            isAccManager()
+            && resource.data.status == 'Pending Approval'
+            && request.resource.data.status == 'Approved'
+            && request.resource.data.isActiveBaseline == true
+            && request.resource.data.approvedById is string
+            && request.resource.data.lines == resource.data.lines
+            && (!('submittedById' in resource.data) || resource.data.submittedById != request.resource.data.approvedById)
+          )
+          || (
+            isAccManager()
+            && resource.data.status == 'Approved'
+            && request.resource.data.status == 'Superseded'
+            && request.resource.data.isActiveBaseline == false
+            && request.resource.data.lines == resource.data.lines
+            && request.resource.data.totalRevenueQAR == resource.data.totalRevenueQAR
+            && request.resource.data.totalExpenseQAR == resource.data.totalExpenseQAR
+          )
+        );
+      allow delete: if false;
+    }
+
+    // ---- Year-End Close Maker-Checker Requests (Phase 10 Integrity) ----
+    match /acc_year_end_requests/{reqId} {
+      allow read: if isAccViewer();
+      allow create: if isAccDataEntry()
+        && reqId.matches('^[A-Za-z0-9_-]{4,100}$')
+        && request.resource.data.id == reqId
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.fiscalYearId is string
+        && request.resource.data.nextFiscalYearId is string
+        && request.resource.data.fiscalYearId != request.resource.data.nextFiscalYearId
+        && request.resource.data.makerId is string
+        && request.resource.data.makerUid == request.auth.uid;
+      allow update: if isAccManager()
+        && reqId.matches('^[A-Za-z0-9_-]{4,100}$')
+        && resource.data.status == 'Pending'
+        && request.resource.data.status in ['Executed', 'Rejected']
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.fiscalYearId == resource.data.fiscalYearId
+        && request.resource.data.nextFiscalYearId == resource.data.nextFiscalYearId
+        && request.resource.data.makerId == resource.data.makerId
+        && request.resource.data.makerUid == resource.data.makerUid
+        && request.resource.data.checkerId is string
+        && request.resource.data.checkerId != resource.data.makerId
+        && request.resource.data.checkerUid == request.auth.uid
+        && request.auth.uid != resource.data.makerUid;
+      allow delete: if false;
+    }
+
+    // ---- Rules & Rates Effective-Dated Governance ----
+    match /acc_rate_settings/{docId} {
+      allow read: if isAccViewer();
+      allow create, update: if isAccRulesEditor()
+        && docId == 'default'
+        && request.resource.data.id == 'default'
+        && request.resource.data.baseCurrency == 'QAR'
+        && request.resource.data.enforceMakerChecker == true
+        && request.resource.data.reviewReminderMonths is int
+        && request.resource.data.reviewReminderMonths >= 1;
+      allow delete: if false;
+    }
+
+    match /acc_rule_changes/{changeId} {
+      allow read: if isAccViewer();
+      allow create: if isAccRulesEditor()
+        && changeId.matches('^[A-Za-z0-9_-]{4,100}$')
+        && request.resource.data.id == changeId
+        && request.resource.data.status in ['Pending', 'Applied']
+        && request.resource.data.proposerUid == request.auth.uid
+        && request.resource.data.proposerId is string
+        && request.resource.data.effectiveFrom is string;
+      allow update: if isAccRulesEditor()
+        && changeId.matches('^[A-Za-z0-9_-]{4,100}$')
+        && resource.data.status == 'Pending'
+        && request.resource.data.status in ['Approved', 'Rejected']
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.ruleKey == resource.data.ruleKey
+        && request.resource.data.proposerId == resource.data.proposerId
+        && request.resource.data.proposerUid == resource.data.proposerUid
+        && request.resource.data.approverId is string
+        && request.resource.data.approverId != resource.data.proposerId
+        && request.resource.data.approverUid == request.auth.uid
+        && request.auth.uid != resource.data.proposerUid;
+      allow delete: if false;
+    }
+
+    // ----------------------------------------------------------
+    // MANPOWER OPERATIONS: Clients, Sites, Rates, Assignments & Timesheets
+    // ----------------------------------------------------------
+    match /clients/{clientId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() || isManagerOrAbove() || isAccViewer();
+      allow delete: if isAdmin();
+    }
+
+    match /client_sites/{siteId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() || isManagerOrAbove() || isAccViewer();
+      allow delete: if isAdmin() || isHR();
+    }
+
+    // Approved designation billing rates — history rows cannot be deleted
+    match /client_designation_rates/{rateId} {
+      allow read: if isHR() || isAccViewer();
+      allow create, update: if isHR() || isAccViewer();
+      allow delete: if false;
+    }
+
+    match /employee_assignments/{assignmentId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() || isManagerOrAbove();
+      allow delete: if isAdmin();
+    }
+
+    // Salary hourly rate history — confidential and never deleted
+    match /employee_rate_history/{historyId} {
+      allow read, create, update: if isHR();
+      allow delete: if false;
+    }
+
+    match /timesheets/{timesheetId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR() || isManagerOrAbove();
+      allow delete: if isAdmin();
+    }
+
+    match /timesheet_settings/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR();
+      allow delete: if false;
+    }
+
+    // Shift Templates — Site > Project > Client > Location default working hours
+    function isValidShiftTemplateId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShiftTemplate(data) {
+      return data.keys().hasAll(['id', 'name', 'scopeType', 'timeIn', 'timeOut', 'breakHours', 'weeklyOffDay', 'effectiveFrom', 'isActive'])
+        && data.keys().hasOnly([
+          'id', 'name', 'scopeType', 'scopeId', 'scopeName', 'location',
+          'timeIn', 'timeOut', 'breakHours', 'weeklyOffDay',
+          'effectiveFrom', 'effectiveTo', 'isActive', 'notes',
+          'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+        ])
+        && isValidShiftTemplateId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.scopeType in ['Site', 'Project', 'Client', 'Location']
+        && data.timeIn is string && data.timeIn.size() == 5
+        && data.timeOut is string && data.timeOut.size() == 5
+        && data.breakHours is number && data.breakHours >= 0 && data.breakHours <= 12
+        && data.weeklyOffDay is int && data.weeklyOffDay >= 0 && data.weeklyOffDay <= 6
+        && data.effectiveFrom is string && data.effectiveFrom.size() == 10
+        && data.isActive is bool
+        && (!('scopeId' in data) || (data.scopeId is string && data.scopeId.size() <= 160))
+        && (!('scopeName' in data) || (data.scopeName is string && data.scopeName.size() <= 200))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 200))
+        && (!('effectiveTo' in data) || (data.effectiveTo is string && data.effectiveTo.size() <= 10))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 160))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    match /shift_templates/{templateId} {
+      allow list: if isSignedIn();
+      allow get: if isSignedIn() && isValidShiftTemplateId(templateId);
+      allow create, update: if (isHR() || isManagerOrAbove())
+        && isValidShiftTemplateId(templateId)
+        && isValidShiftTemplate(request.resource.data)
+        && request.resource.data.id == templateId;
+      allow delete: if (isAdmin() || isHR()) && isValidShiftTemplateId(templateId);
+    }
+
+    match /payroll_settings/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isHR();
+      allow delete: if false;
+    }
+
+    // Monthly Invoices — issued invoices are never deleted (cancel instead to reverse AR & release timesheets)
+    match /monthly_invoices/{invoiceId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if isHR() || isAccViewer();
+      allow delete: if false;
+    }
+
+    // Immutable Credit Notes linked to issued Monthly Invoices
+    match /monthly_invoice_credit_notes/{cnId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create: if isHR() || isAccViewer();
+      allow update, delete: if false;
+    }
+
+    // Other Charges (equipment/tool rentals & recharges per client/project/period)
+    function isValidOtherChargeId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOtherCharge(data) {
+      return data.keys().hasAll(['id', 'clientId', 'description', 'unit', 'quantity', 'unitRateQAR', 'billingPeriodKey'])
+        && data.keys().hasOnly([
+          'id', 'clientId', 'clientName', 'siteId', 'siteName',
+          'description', 'unit', 'quantity', 'unitRateQAR', 'billingPeriodKey',
+          'poRef', 'notes', 'billedInvoiceId', 'billedInvoiceNo', 'billedPeriodKey',
+          'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+        ])
+        && isValidOtherChargeId(data.id)
+        && data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 128
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.unit in ['HR', 'Day', 'Month', 'Lump Sum']
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+        && data.unitRateQAR is number && data.unitRateQAR >= 0 && data.unitRateQAR <= 10000000
+        && data.billingPeriodKey is string && data.billingPeriodKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 240))
+        && (!('siteId' in data) || (data.siteId is string && data.siteId.size() <= 128))
+        && (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 240))
+        && (!('poRef' in data) || (data.poRef is string && data.poRef.size() <= 120))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && (!('billedInvoiceId' in data) || (data.billedInvoiceId is string && data.billedInvoiceId.size() <= 128))
+        && (!('billedInvoiceNo' in data) || (data.billedInvoiceNo is string && data.billedInvoiceNo.size() <= 120))
+        && (!('billedPeriodKey' in data) || (data.billedPeriodKey is string && data.billedPeriodKey.size() <= 16))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 160))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    match /other_charges/{chargeId} {
+      allow list: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow get: if (isHR() || isAccViewer() || isManagerOrAbove()) && isValidOtherChargeId(chargeId);
+      allow create, update: if (isHR() || isAccViewer())
+        && isValidOtherChargeId(chargeId)
+        && isValidOtherCharge(request.resource.data)
+        && request.resource.data.id == chargeId;
+      allow delete: if (isAdmin() || isHR() || isAccViewer()) && isValidOtherChargeId(chargeId);
+    }
+
+    // ----------------------------------------------------------
+    // Project Cost Register, Contract Terms & Legal Recovery
+    // ----------------------------------------------------------
+    function isValidPfId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /project_cost_categories/{categoryId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isHR() || isAccViewer() || isManagerOrAbove())
+        && isValidPfId(categoryId)
+        && request.resource.data.id == categoryId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120
+        && request.resource.data.code is string && request.resource.data.code.size() >= 1 && request.resource.data.code.size() <= 40
+        && request.resource.data.isOverhead is bool
+        && request.resource.data.isActive is bool;
+      allow delete: if (isAdmin() || isHR() || isAccViewer()) && isValidPfId(categoryId);
+    }
+
+    match /project_costs/{costId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isHR() || isAccViewer() || isManagerOrAbove())
+        && isValidPfId(costId)
+        && request.resource.data.id == costId
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.month is string && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.projectId is string && request.resource.data.projectId.size() >= 1 && request.resource.data.projectId.size() <= 160
+        && request.resource.data.categoryId is string && request.resource.data.categoryId.size() >= 1
+        && request.resource.data.amountQAR is number && request.resource.data.amountQAR >= 0 && request.resource.data.amountQAR <= 100000000
+        && request.resource.data.sourceKey is string && request.resource.data.sourceKey.size() >= 1 && request.resource.data.sourceKey.size() <= 240
+        && request.resource.data.sourceType in ['payroll', 'po', 'ap_bill', 'petty_cash', 'fleet', 'asset', 'manual', 'allocation']
+        && request.resource.data.paidStatus in ['Unpaid', 'Partially Paid', 'Paid'];
+      allow delete: if (isAdmin() || isHR() || isAccViewer()) && isValidPfId(costId);
+    }
+
+    match /project_contracts/{contractId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isHR() || isAccViewer() || isManagerOrAbove())
+        && isValidPfId(contractId)
+        && request.resource.data.id == contractId
+        && request.resource.data.clientId is string && request.resource.data.clientId.size() >= 1
+        && request.resource.data.projectId is string && request.resource.data.projectId.size() >= 1
+        && request.resource.data.paymentDays is number && request.resource.data.paymentDays >= 0 && request.resource.data.paymentDays <= 365
+        && request.resource.data.retentionPct is number && request.resource.data.retentionPct >= 0 && request.resource.data.retentionPct <= 100
+        && request.resource.data.allowsInterestOrPenalty is bool;
+      allow delete: if isAdmin() && isValidPfId(contractId);
+    }
+
+    match /legal_recovery_cases/{caseId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isHR() || isAccViewer() || isManagerOrAbove())
+        && isValidPfId(caseId)
+        && request.resource.data.id == caseId
+        && request.resource.data.invoiceId is string && request.resource.data.invoiceId.size() >= 1
+        && request.resource.data.stage in ['Reminder 1', 'Reminder 2', 'Final Demand', 'Legal Notice', 'Case Filed', 'Judgment/Settlement', 'Recovered', 'Written Off']
+        && request.resource.data.isDisputed is bool
+        && request.resource.data.legalCostsQAR is number && request.resource.data.legalCostsQAR >= 0
+        && request.resource.data.doubtfulDebtProvisionQAR is number && request.resource.data.doubtfulDebtProvisionQAR >= 0
+        && request.resource.data.provisionStatus in ['None', 'Pending Approval', 'Approved', 'Rejected']
+        // Only finance/admin roles may mark a doubtful debt provision as Approved
+        && (
+          request.resource.data.provisionStatus != 'Approved'
+          || (resource != null && resource.data.provisionStatus == 'Approved' && request.resource.data.doubtfulDebtProvisionQAR == resource.data.doubtfulDebtProvisionQAR)
+          || isAccManager() || isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    match /legal_recovery_templates/{templateId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isHR() || isAccViewer() || isManagerOrAbove())
+        && isValidPfId(templateId)
+        && request.resource.data.id == templateId
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 200
+        && request.resource.data.subject is string && request.resource.data.subject.size() >= 1 && request.resource.data.subject.size() <= 300
+        && request.resource.data.body is string && request.resource.data.body.size() >= 1 && request.resource.data.body.size() <= 12000;
+      allow delete: if (isAdmin() || isAccViewer()) && isValidPfId(templateId);
+    }
+
+    match /legal_recovery_settings/{docId} {
+      allow read: if isHR() || isAccViewer() || isManagerOrAbove();
+      allow create, update: if (isAdmin() || isHR() || isAccViewer()) && docId == 'default';
+      allow delete: if false;
+    }
+
+    match /invoice_tracker_entries/{entryId} {
+      allow read: if isAccViewer() || isManagerOrAbove() || isAdmin();
+      allow create, update: if (isAccViewer() || isManagerOrAbove() || isAdmin())
+        && isValidPfId(entryId)
+        && request.resource.data.id == entryId
+        && request.resource.data.invoiceId is string && request.resource.data.invoiceId.size() >= 1
+        && request.resource.data.clientId is string && request.resource.data.clientId.size() >= 1;
+      allow delete: if isAdmin() && isValidPfId(entryId);
+    }
+
+    // ----------------------------------------------------------
+    // CATCH-ALL – deny everything else
+    // ----------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

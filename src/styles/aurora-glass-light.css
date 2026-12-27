@@ -1,0 +1,187 @@
+/* ==========================================================================
+   AURORA GLASS LIGHT MODE ([data-theme="aurora-glass"][data-mode="light"])
+   Strictly scoped light counterpart for Aurora Glass Light / Auto daylight mode.
+   Zero mutations to existing Ocean, Aurora Light, or Executive Light themes.
+   ========================================================================== */
+
+[data-theme="aurora-glass"][data-mode="light"],
+body[data-theme="aurora-glass"][data-mode="light"] {
+  --ag-light-canvas: linear-gradient(135deg, #EEF2FF 0%, #F4F7FB 55%, #ECFEFF 100%);
+  --ag-light-glass: rgba(255, 255, 255, 0.78);
+  --ag-light-glass-strong: rgba(255, 255, 255, 0.94);
+  --ag-light-sidebar: rgba(248, 250, 255, 0.88);
+  --ag-light-border: rgba(99, 102, 241, 0.16);
+  --ag-light-hairline: rgba(15, 23, 42, 0.08);
+  --ag-light-text: #0F172A;
+  --ag-light-text-secondary: #334155;
+  --ag-light-text-muted: #526075;
+  --ag-light-accent: #4338CA;
+  --ag-light-accent-tint: rgba(79, 70, 229, 0.10);
+
+  --liquid-bg: #F4F7FB;
+  --liquid-bg-subtle: #FFFFFF;
+  --liquid-bg-gradient: var(--ag-light-canvas);
+  --liquid-surface: var(--ag-light-glass-strong);
+  --liquid-surface-hover: #FFFFFF;
+  --liquid-surface-active: #EEF2FF;
+  --liquid-glass-surface: var(--ag-light-glass);
+  --liquid-glass-surface-hover: rgba(255, 255, 255, 0.92);
+  --liquid-glass-border: var(--ag-light-border);
+  --liquid-glass-highlight: rgba(255, 255, 255, 0.95);
+  --liquid-glass-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  --liquid-primary: #4338CA;
+  --liquid-primary-hover: #3730A3;
+  --liquid-primary-text: #FFFFFF;
+  --liquid-primary-glow: rgba(79, 70, 229, 0.20);
+  --liquid-accent: #0D9488;
+  --liquid-accent-glow: rgba(13, 148, 136, 0.18);
+  --liquid-text: var(--ag-light-text);
+  --liquid-text-secondary: var(--ag-light-text-secondary);
+  --liquid-muted-text: var(--ag-light-text-muted);
+  --liquid-border: #CBD5E1;
+  --liquid-border-subtle: rgba(148, 163, 184, 0.30);
+  --liquid-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+
+  color-scheme: light;
+  background-color: #F4F7FB;
+  background-image: var(--ag-light-canvas);
+  background-attachment: fixed;
+  color: var(--ag-light-text);
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@media screen {
+  [data-theme="aurora-glass"][data-mode="light"] #root > div.bg-slate-950 {
+    background: var(--ag-light-canvas) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] header.erp-navbar-header {
+    background: var(--ag-light-glass-strong) !important;
+    border-bottom: 1px solid var(--ag-light-border) !important;
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    color: var(--ag-light-text) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] header.erp-navbar-header .erp-module-strip {
+    background: rgba(248, 250, 255, 0.90) !important;
+    border-top-color: var(--ag-light-hairline) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] header.erp-navbar-header .erp-module-tab-active {
+    background: var(--ag-light-accent) !important;
+    color: #FFFFFF !important;
+    border-color: var(--ag-light-accent) !important;
+  }
+  [data-theme="aurora-glass"][data-mode="light"] header.erp-navbar-header .erp-module-tab-active *,
+  [data-theme="aurora-glass"][data-mode="light"] header.erp-navbar-header .erp-module-tab-active svg {
+    color: #FFFFFF !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] aside.erp-sidebar {
+    background: var(--ag-light-sidebar) !important;
+    border-color: var(--ag-light-border) !important;
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    color: var(--ag-light-text) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] aside.erp-sidebar .erp-sidebar-active-item {
+    background: var(--ag-light-accent-tint) !important;
+    border-color: rgba(79, 70, 229, 0.28) !important;
+    color: #312E81 !important;
+  }
+  [data-theme="aurora-glass"][data-mode="light"] aside.erp-sidebar .erp-sidebar-active-item svg,
+  [data-theme="aurora-glass"][data-mode="light"] aside.erp-sidebar .erp-sidebar-active-item span {
+    color: #312E81 !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] aside.erp-sidebar .erp-sidebar-active-sub {
+    background: var(--ag-light-accent-tint) !important;
+    border-color: rgba(79, 70, 229, 0.30) !important;
+    color: #312E81 !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .erp-kpi-card,
+  [data-theme="aurora-glass"][data-mode="light"] .erp-dashboard-card,
+  [data-theme="aurora-glass"][data-mode="light"] .liquid-glass:not(header):not(.erp-sidebar) {
+    background: var(--ag-light-glass) !important;
+    border-color: var(--ag-light-border) !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.90) !important;
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .erp-kpi-card:hover,
+  [data-theme="aurora-glass"][data-mode="light"] .erp-dashboard-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(79, 70, 229, 0.34) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .erp-module-tile,
+  [data-theme="aurora-glass"][data-mode="light"] .erp-module-tile * {
+    color: #FFFFFF !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .text-cyan-300,
+  [data-theme="aurora-glass"][data-mode="light"] .text-cyan-400,
+  [data-theme="aurora-glass"][data-mode="light"] .text-indigo-200,
+  [data-theme="aurora-glass"][data-mode="light"] .text-indigo-300,
+  [data-theme="aurora-glass"][data-mode="light"] .text-indigo-400 {
+    color: #3730A3 !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .bg-indigo-500\/25 {
+    background-color: rgba(79, 70, 229, 0.14) !important;
+    color: #312E81 !important;
+    border-color: rgba(79, 70, 229, 0.40) !important;
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid rgba(79, 70, 229, 0.55) !important;
+    outline-offset: 2px !important;
+  }
+
+  /* Light Aurora Ambient Blobs */
+  @keyframes agLightBlobDriftA {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(34px, 24px, 0) scale(1.06); }
+  }
+  @keyframes agLightBlobDriftB {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(-28px, 20px, 0) scale(1.05); }
+  }
+
+  [data-theme="aurora-glass"][data-mode="light"] .ag-aurora-blob-1 {
+    background: #818CF8;
+    opacity: 0.16;
+    animation: agLightBlobDriftA 34s ease-in-out infinite;
+  }
+  [data-theme="aurora-glass"][data-mode="light"] .ag-aurora-blob-2 {
+    background: #A78BFA;
+    opacity: 0.14;
+    animation: agLightBlobDriftB 40s ease-in-out infinite;
+  }
+  [data-theme="aurora-glass"][data-mode="light"] .ag-aurora-blob-3 {
+    background: #2DD4BF;
+    opacity: 0.14;
+    animation: agLightBlobDriftA 44s ease-in-out infinite reverse;
+  }
+
+  [data-theme="aurora-glass"][data-tab-hidden="true"] .ag-aurora-blob-1,
+  [data-theme="aurora-glass"][data-tab-hidden="true"] .ag-aurora-blob-2,
+  [data-theme="aurora-glass"][data-tab-hidden="true"] .ag-aurora-blob-3,
+  [data-theme="aurora-glass"][data-reduce-effects="true"] .ag-aurora-blob-1,
+  [data-theme="aurora-glass"][data-reduce-effects="true"] .ag-aurora-blob-2,
+  [data-theme="aurora-glass"][data-reduce-effects="true"] .ag-aurora-blob-3 {
+    animation-play-state: paused !important;
+  }
+
+  @media (prefers-reduced-motion: reduce), (prefers-reduced-data: reduce) {
+    [data-theme="aurora-glass"] .ag-aurora-blob-1,
+    [data-theme="aurora-glass"] .ag-aurora-blob-2,
+    [data-theme="aurora-glass"] .ag-aurora-blob-3 {
+      animation: none !important;
+    }
+  }
+}
